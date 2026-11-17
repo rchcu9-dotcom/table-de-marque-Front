@@ -6,6 +6,7 @@ import {
   fetchProfilInscription,
   fetchMaCandidature,
 } from '../api/inscription';
+import { ServerError } from '../api/errors';
 import type {
   Edition,
   EditionEtape,
@@ -63,6 +64,11 @@ function memoriserDerniereEtape(etape: EditionEtape | null) {
   }
 }
 
+/** 401/403 sur une route protégée : JWT expiré, révoqué ou utilisateur supprimé. */
+export function isSessionRefusee(error: unknown): boolean {
+  return error instanceof ServerError && (error.status === 401 || error.status === 403);
+}
+
 export interface InscriptionSession {
   edition: Edition | null;
   etape: EditionEtape | null;
@@ -74,7 +80,14 @@ export interface InscriptionSession {
   /** Aucune étape connue et l'édition est en cours de chargement. */
   etapeAccueilEnAttente: boolean;
   profil: ProfilInscription | null;
+  /**
+   * Échec du chargement du profil (/auth/me). À distinguer de « profil sans
+   * pseudo » : sans ce champ, un échec ressemblait à un premier passage.
+   */
+  profilError: unknown;
   role: ProfilRole | null;
+  /** Le connecté a une candidature (quel que soit son statut). */
+  aUneCandidature: boolean;
   hasDossierAccess: boolean;
   token: string | null;
   isLoading: boolean;
@@ -102,6 +115,8 @@ export function useInscriptionSession(): InscriptionSession {
     queryKey: PROFIL_QUERY_KEY(uid),
     queryFn: () => fetchProfilInscription(token!),
     enabled: !!token,
+    // Session refusée : réessayer ne changera rien, autant le savoir tout de suite.
+    retry: (failureCount, error) => !isSessionRefusee(error) && failureCount < 3,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -133,7 +148,9 @@ export function useInscriptionSession(): InscriptionSession {
     etapeAccueil,
     etapeAccueilEnAttente: etapeAccueil === null && editionQuery.isPending,
     profil: profilQuery.data ?? null,
+    profilError: profilQuery.error ?? null,
     role: profilQuery.data?.role ?? null,
+    aUneCandidature: !!maCandidatureQuery.data,
     hasDossierAccess,
     token,
     isLoading:

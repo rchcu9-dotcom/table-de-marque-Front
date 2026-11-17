@@ -379,18 +379,6 @@ export async function fetchProfilInscription(token: string): Promise<ProfilInscr
   return res.json() as Promise<ProfilInscription>;
 }
 
-export async function updatePseudo(pseudo: string, token: string): Promise<ProfilInscription> {
-  const res = await fetchWithRetry(inscriptionUrl('/auth/pseudo'), {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ pseudo }),
-  });
-  return res.json() as Promise<ProfilInscription>;
-}
-
 // ── US-002 : Responsable ────────────────────────────────────────────────────
 
 export async function fetchMaCandidature(token: string): Promise<MaCandidature> {

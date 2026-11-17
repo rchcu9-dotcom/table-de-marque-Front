@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../auth/types';
 import { rememberCurrentPath } from '../auth/postLoginRedirect';
-import { useInscriptionSession, PROFIL_QUERY_KEY } from '../hooks/useInscriptionSession';
+import { marquerArriveeStatut } from '../auth/arriveeStatutInscription';
+import {
+  useInscriptionSession,
+  isSessionRefusee,
+} from '../hooks/useInscriptionSession';
 import {
   fetchEquipesReferentiel,
   createEquipeDemande,
-  updatePseudo,
   fetchMaCandidature,
   soumettreCanditature,
   fetchToutesCandidatures,
@@ -928,6 +930,13 @@ function VueResponsable({
     };
   }, [token]);
 
+  // Statut affiché : arrivée faite pour cette session, l'accueil ne le
+  // renverra plus ici (cf. router, route '/').
+  const aUneCandidature = !!candidature;
+  useEffect(() => {
+    if (aUneCandidature) marquerArriveeStatut();
+  }, [aUneCandidature]);
+
   // Rechargement silencieux (sans Spinner ni erreur) : le nombre de joueurs du
   // dossier, donc le montant repas du récapitulatif, a pu changer dans DossierPanel.
   const rechargerCandidature = useCallback(async () => {
@@ -1162,6 +1171,11 @@ function VueResponsable({
   // Pas de candidature → formulaire de soumission (3 étapes)
   return (
     <div className="space-y-6">
+      {/* Ancien message de l'écran pseudo (supprimé) : premier contact, donc
+          affiché tant que le responsable n'a pas de candidature. */}
+      {edition?.msgFaisonsConnaissance && (
+        <p className="text-slate-300 whitespace-pre-line">{edition.msgFaisonsConnaissance}</p>
+      )}
       {edition?.msgBienvenue && (
         <p className="text-slate-300 whitespace-pre-line">{edition.msgBienvenue}</p>
       )}
@@ -1269,19 +1283,23 @@ function VueResponsable({
 export default function InscriptionPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   // Source partagée édition + profil + token via TanStack Query (dédupliqué
   // avec la navigation — pas de double fetch). Remplace les useState/useEffect
   // locaux précédents pour edition, profil, token, pageLoading, pageError.
-  const { edition, etape, profil, token, isLoading: sessionLoading } = useInscriptionSession();
+  const {
+    edition,
+    etape,
+    profil,
+    profilError,
+    token,
+    isLoading: sessionLoading,
+  } = useInscriptionSession();
+  const sessionRefusee = isSessionRefusee(profilError);
 
   const [equipes, setEquipes] = useState<EquipeRef[]>([]);
   const [equipeLoading, setEquipeLoading] = useState(true);
   const [equipeError, setEquipeError] = useState<string | null>(null);
-  const [pseudoInput, setPseudoInput] = useState('');
-  const [pseudoSaving, setPseudoSaving] = useState(false);
-  const [pseudoError, setPseudoError] = useState<string | null>(null);
 
   // Charger les équipes du référentiel au montage (restera en useState local :
   // ces données n'ont pas besoin d'être partagées avec d'autres composants)
@@ -1303,9 +1321,26 @@ export default function InscriptionPage() {
     }
   }, [sessionLoading, user, navigate]);
 
+  // Le back refuse la session (JWT expiré/révoqué) alors que le front la croit
+  // valide : on déconnecte → l'effet ci-dessus renvoie vers /connexion, puis
+  // retour ici.
+  useEffect(() => {
+    if (user && sessionRefusee) logout();
+  }, [user, sessionRefusee, logout]);
+
   // ── Chargement (session + équipes) ───────────────────────────────────────
-  if (sessionLoading || equipeLoading || !user) {
+  if (sessionLoading || equipeLoading || !user || sessionRefusee) {
     return <Spinner />;
+  }
+
+  // Profil injoignable (réseau, 5xx) : sans profil on ne connaît pas le rôle
+  // (organisateur ou responsable), donc on ne peut pas choisir la vue.
+  if (profilError || !profil) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12">
+        <ErrorBanner message="Impossible de charger ton profil. Réessaie plus tard." />
+      </div>
+    );
   }
 
   if (equipeError) {
@@ -1318,54 +1353,8 @@ export default function InscriptionPage() {
 
   const handleSignOut = () => logout();
 
-  // ── Cas : Authentifié mais sans pseudo (faisons connaissance) ─────────────
-  if (user && !profil?.pseudo) {
-    return (
-      <div className="max-w-lg mx-auto px-4 py-8">
-        <Header edition={edition} user={user} onSignOut={handleSignOut} />
-        {edition?.msgFaisonsConnaissance && (
-          <p className="text-slate-300 mb-4 whitespace-pre-line">{edition.msgFaisonsConnaissance}</p>
-        )}
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-4">
-          <h2 className="font-semibold text-slate-100">Faisons connaissance !</h2>
-          <div>
-            <label className="block text-sm font-medium mb-1 text-slate-200" htmlFor="pseudo-input">
-              Ton pseudo
-            </label>
-            <input
-              id="pseudo-input"
-              type="text"
-              className="w-full border border-slate-600 rounded px-3 py-2 text-sm bg-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400"
-              placeholder="Ex: MikeTrout99"
-              value={pseudoInput}
-              onChange={(e) => setPseudoInput(e.target.value)}
-            />
-          </div>
-          {pseudoError && <ErrorBanner message={pseudoError} />}
-          <button
-            disabled={!pseudoInput.trim() || pseudoSaving || !token}
-            className="w-full bg-blue-600 text-white rounded-lg py-2 font-medium disabled:opacity-50 hover:bg-blue-500 transition"
-            onClick={() => {
-              if (!token) return;
-              setPseudoSaving(true);
-              setPseudoError(null);
-              updatePseudo(pseudoInput.trim(), token)
-                .then((updatedProfil) => {
-                  // Mise à jour directe du cache TanStack Query — déclenche un
-                  // re-render via useInscriptionSession sans refetch réseau.
-                  queryClient.setQueryData(PROFIL_QUERY_KEY(user.uid), updatedProfil);
-                })
-                .catch(() => setPseudoError('Impossible d\'enregistrer le pseudo. Réessaie.'))
-                .finally(() => setPseudoSaving(false));
-            }}
-          >
-            {pseudoSaving ? 'Enregistrement...' : 'Valider'}
-          </button>
-        </div>
-        <Footer edition={edition} />
-      </div>
-    );
-  }
+  // Pas d'écran pseudo : le pseudo n'est affiché ni utilisé nulle part, le
+  // demander bloquait l'accès à l'inscription à chaque connexion sans pseudo.
 
   // ── Cas : Organisateur ────────────────────────────────────────────────────
   if (profil?.role === 'ORGANISATEUR' && token) {

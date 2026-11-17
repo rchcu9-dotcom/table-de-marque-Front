@@ -1,5 +1,9 @@
 import React from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
+import {
+  arriveeStatutDejaFaite,
+  marquerArriveeStatut,
+} from "../auth/arriveeStatutInscription";
 import LayoutRoot from "../components/layout/LayoutRoot";
 import MatchListPage from "../pages/MatchListPage";
 import MatchDetailPage from "../pages/MatchDetailPage";
@@ -43,14 +47,25 @@ import Spinner from "../components/ds/Spinner";
 import type { SortConfig } from "../components/collections/List";
 import type { Match } from "../api/match";
 
+function VersStatutInscription() {
+  React.useEffect(() => marquerArriveeStatut(), []);
+  return <Navigate to="/inscription" replace />;
+}
+
 export default function AppRouter() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [sort, setSort] = React.useState<SortConfig<Match>>({
     key: "date",
     direction: "asc",
   });
-  const { etapeAccueil, etapeAccueilEnAttente } = useInscriptionSession();
+  const { etapeAccueil, etapeAccueilEnAttente, aUneCandidature } = useInscriptionSession();
   const presentation = etapeAccueil === "INSCRIPTIONS_OUVERTES";
+  // Un référent qui a une candidature arrive sur son statut, pas sur l'accueil
+  // (une fois par session : il peut ensuite revenir sur l'accueil). Pas une fois
+  // le tournoi démarré : l'inscription n'est plus dans le menu, l'accueil sert
+  // alors les matchs en direct.
+  const versStatutInscription =
+    aUneCandidature && etapeAccueil !== "TOURNOI_DEMARRE" && !arriveeStatutDejaFaite();
 
   return (
     <Routes>
@@ -60,6 +75,9 @@ export default function AppRouter() {
       <Route
         path="/"
         element={
+          versStatutInscription ? (
+            <VersStatutInscription />
+          ) : (
           <LayoutRoot fullBleed={presentation}>
             {etapeAccueilEnAttente ? (
               <div className="flex justify-center py-16" data-testid="accueil-chargement" aria-busy="true">
@@ -71,6 +89,7 @@ export default function AppRouter() {
               <HomePage />
             )}
           </LayoutRoot>
+          )
         }
       />
       {/* Récapitulatif public : accessible à toutes les étapes de l'édition (pas de condition sur `etape`). */}

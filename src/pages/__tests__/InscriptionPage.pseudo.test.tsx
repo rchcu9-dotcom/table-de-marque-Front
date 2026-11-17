@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
@@ -54,7 +54,10 @@ let InscriptionPage: typeof import("../InscriptionPage").default;
 // est fourni par createWrapper() pour chaque rendu de test.
 function createWrapper() {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    // retryDelay: 0 — la requête profil définit son propre `retry` (pas de
+    // nouvel essai sur 401/403) qui prime sur retry:false ; sans délai, ses
+    // nouveaux essais sur erreur réseau ne ralentissent pas les tests.
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
   function Wrapper({ children }: { children: React.ReactNode }) {
     return (
@@ -86,51 +89,64 @@ beforeEach(async () => {
   ({ default: InscriptionPage } = await import("../InscriptionPage"));
 });
 
-describe("InscriptionPage — pseudo (faisons connaissance)", () => {
-  it("calls the pseudo API and stops showing the screen once the pseudo is saved", async () => {
-    mockUpdatePseudo.mockResolvedValue({
+describe("InscriptionPage — plus d'écran pseudo", () => {
+  it("goes straight to the registration form for a responsable without a pseudo, showing the « faisons connaissance » message", async () => {
+    mockFetchEditionCourante.mockResolvedValue({
       id: 1,
-      pseudo: "MikeTrout99",
-      role: "RESPONSABLE_EQUIPE",
+      etape: "INSCRIPTIONS_OUVERTES",
+      msgFaisonsConnaissance: "Bienvenue au RCHC !",
     });
 
     const { Wrapper } = createWrapper();
     render(<InscriptionPage />, { wrapper: Wrapper });
 
-    const input = await screen.findByLabelText("Ton pseudo");
-    fireEvent.change(input, { target: { value: "MikeTrout99" } });
-
-    const button = screen.getByRole("button", { name: "Valider" });
-    fireEvent.click(button);
-
-    await waitFor(() => {
-      expect(mockUpdatePseudo).toHaveBeenCalledWith(
-        "MikeTrout99",
-        "fake-firebase-token",
-      );
-    });
-
-    // The "faisons connaissance" screen must disappear once the pseudo is persisted.
-    await waitFor(() => {
-      expect(screen.queryByLabelText("Ton pseudo")).not.toBeInTheDocument();
-    });
+    expect(await screen.findByText("Pour inscrire ton équipe, suis ces 3 étapes !")).toBeInTheDocument();
+    expect(screen.getByText("Bienvenue au RCHC !")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ton pseudo")).not.toBeInTheDocument();
+    expect(mockUpdatePseudo).not.toHaveBeenCalled();
   });
 
-  it("shows an error and keeps the screen when the API call fails", async () => {
-    mockUpdatePseudo.mockRejectedValue(new Error("network error"));
+  it("shows the registration status, not a pseudo screen, for a responsable without a pseudo but with a candidature", async () => {
+    mockFetchMaCandidature.mockResolvedValue({
+      id: 7,
+      equipeNom: "Les Castors",
+      equipeLogoUrl: null,
+      statut: "CANDIDATE",
+      createdAt: "2026-11-01T10:00:00.000Z",
+      nbJoueurs: 0,
+      fraisInscriptionPaye: false,
+      repasPaiementRecu: false,
+    });
 
     const { Wrapper } = createWrapper();
     render(<InscriptionPage />, { wrapper: Wrapper });
 
-    const input = await screen.findByLabelText("Ton pseudo");
-    fireEvent.change(input, { target: { value: "MikeTrout99" } });
-    fireEvent.click(screen.getByRole("button", { name: "Valider" }));
+    expect(await screen.findByText("Les Castors")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ton pseudo")).not.toBeInTheDocument();
+  });
 
-    await waitFor(() => {
-      expect(
-        screen.getByText("Impossible d'enregistrer le pseudo. Réessaie."),
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByLabelText("Ton pseudo")).toBeInTheDocument();
+  it("logs out instead of showing the pseudo screen when the session is refused (expired JWT → 401)", async () => {
+    const { ServerError } = await import("../../api/errors");
+    mockFetchProfilInscription.mockRejectedValue(new ServerError(401, "Token invalide ou expiré"));
+    const logout = vi.fn();
+    mockUseAuth.mockReturnValue({ user: mockUser, token: "expired-token", loading: false, logout });
+
+    const { Wrapper } = createWrapper();
+    render(<InscriptionPage />, { wrapper: Wrapper });
+
+    await waitFor(() => expect(logout).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Ton pseudo")).not.toBeInTheDocument();
+  });
+
+  it("shows an error, not the pseudo screen, when the profile cannot be loaded", async () => {
+    mockFetchProfilInscription.mockRejectedValue(new Error("network error"));
+
+    const { Wrapper } = createWrapper();
+    render(<InscriptionPage />, { wrapper: Wrapper });
+
+    expect(
+      await screen.findByText("Impossible de charger ton profil. Réessaie plus tard."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ton pseudo")).not.toBeInTheDocument();
   });
 });

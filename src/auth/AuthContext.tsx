@@ -22,9 +22,21 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * Vrai si le claim `exp` (secondes) est dépassé. Sans `exp`, on laisse le
+ * backend trancher. Évite de garder « connecté » côté front un utilisateur
+ * dont le JWT a expiré (JWT_EXPIRES_IN, 7 j par défaut) : toutes ses requêtes
+ * protégées prendraient un 401 (dont /auth/me → écran pseudo affiché à tort).
+ */
+function isExpired(payload: Record<string, unknown>): boolean {
+  const exp = payload['exp'];
+  return typeof exp === 'number' && exp * 1000 <= Date.now();
+}
+
 function tokenToUser(token: string): AuthUser | null {
   const payload = decodeJwtPayload(token);
   if (!payload || typeof payload['sub'] !== 'string') return null;
+  if (isExpired(payload)) return null;
   return {
     uid: payload['sub'] as string,
     email: typeof payload['email'] === 'string' ? payload['email'] : undefined,

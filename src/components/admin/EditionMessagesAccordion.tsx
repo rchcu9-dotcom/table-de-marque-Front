@@ -45,7 +45,7 @@ const MESSAGE_GROUPS: MessageGroup[] = [
       {
         field: "msgFaisonsConnaissance",
         label: "Message « Faisons connaissance » (1ère connexion)",
-        hint: "Affiché juste après la connexion, sur l'écran où le responsable choisit son pseudo — avant même le choix d'équipe.",
+        hint: "Affiché tout en haut du parcours d'inscription, juste avant le message d'accueil, tant que le responsable n'a pas de candidature.",
       },
     ],
   },

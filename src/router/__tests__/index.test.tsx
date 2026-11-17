@@ -6,6 +6,7 @@ import type { EditionEtape } from "../../api/types/inscription.types";
 
 let mockEtape: EditionEtape | null = null;
 let mockEnAttente = false;
+let mockACandidature = false;
 
 vi.mock("../../hooks/useInscriptionSession", () => ({
   useInscriptionSession: () => ({
@@ -15,6 +16,7 @@ vi.mock("../../hooks/useInscriptionSession", () => ({
     etapeAccueilEnAttente: mockEnAttente,
     profil: null,
     role: null,
+    aUneCandidature: mockACandidature,
     hasDossierAccess: false,
     token: null,
     isLoading: false,
@@ -37,6 +39,10 @@ vi.mock("../../pages/TournoiInfosPage", () => ({
   default: () => <div data-testid="stub-tournoi-infos-page" />,
 }));
 
+vi.mock("../../pages/InscriptionPage", () => ({
+  default: () => <div data-testid="stub-inscription-page" />,
+}));
+
 // Le premier import du routeur charge toutes les pages : sous la charge de la suite complète, il
 // dépassait le délai de 5 s du premier test. On le paie une fois ici, avec un délai adapté.
 beforeAll(async () => {
@@ -55,6 +61,8 @@ async function renderRouterAt(path: string) {
 describe("AppRouter — route '/' conditionnelle par phase d'édition", () => {
   beforeEach(() => {
     mockEnAttente = false;
+    mockACandidature = false;
+    sessionStorage.clear();
   });
 
   it("affiche PresentationTournoiPage quand l'étape est INSCRIPTIONS_OUVERTES", async () => {
@@ -112,6 +120,56 @@ describe("AppRouter — route '/' conditionnelle par phase d'édition", () => {
     await renderRouterAt("/");
 
     expect(screen.getByTestId("stub-home-page")).toBeInTheDocument();
+  });
+});
+
+describe("AppRouter — référent avec candidature : arrivée sur son statut", () => {
+  beforeEach(() => {
+    mockEnAttente = false;
+    mockACandidature = true;
+    sessionStorage.clear();
+  });
+
+  it.each<EditionEtape | null>(["INSCRIPTIONS_OUVERTES", "CLOTUREE", "CREATION_NOUVEAU_TOURNOI", null])(
+    "redirige l'accueil vers /inscription (%s)",
+    async (etape) => {
+      mockEtape = etape;
+
+      await renderRouterAt("/");
+
+      expect(await screen.findByTestId("stub-inscription-page")).toBeInTheDocument();
+      expect(screen.queryByTestId("stub-presentation-page")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("stub-home-page")).not.toBeInTheDocument();
+    },
+  );
+
+  it("ne redirige qu'une fois par session : il peut ensuite revenir sur l'accueil", async () => {
+    mockEtape = "INSCRIPTIONS_OUVERTES";
+
+    const premier = await renderRouterAt("/");
+    expect(await screen.findByTestId("stub-inscription-page")).toBeInTheDocument();
+    premier.unmount();
+
+    await renderRouterAt("/");
+    expect(screen.getByTestId("stub-presentation-page")).toBeInTheDocument();
+  });
+
+  it("laisse l'accueil (matchs en direct) une fois le tournoi démarré", async () => {
+    mockEtape = "TOURNOI_DEMARRE";
+
+    await renderRouterAt("/");
+
+    expect(screen.getByTestId("stub-home-page")).toBeInTheDocument();
+    expect(screen.queryByTestId("stub-inscription-page")).not.toBeInTheDocument();
+  });
+
+  it("ne redirige pas sans candidature", async () => {
+    mockEtape = "INSCRIPTIONS_OUVERTES";
+    mockACandidature = false;
+
+    await renderRouterAt("/");
+
+    expect(screen.getByTestId("stub-presentation-page")).toBeInTheDocument();
   });
 });
 
