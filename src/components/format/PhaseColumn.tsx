@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type {
+  EquipeCandidate,
   FormatGraphe,
   FormatGroupe,
   FormatGroupeFormule,
   FormatPhase,
 } from '../../api/formatGraphe';
 import GroupeCard from './GroupeCard';
+import type { AffectationEquipeHandler } from './PlaceRow';
 
 type Props = {
   phase: FormatPhase;
@@ -22,6 +24,11 @@ type Props = {
   onEliminer: (groupeSourceId: number, rangSource: number) => void;
   onReinitialiserLien: (groupeSourceId: number, rangSource: number) => void;
   isLoading: boolean;
+  /** Phase d'ordre minimal : ses places ALIAS reçoivent les équipes du tirage. */
+  estPhase1?: boolean;
+  equipesCandidates?: EquipeCandidate[];
+  onAffecterEquipe?: AffectationEquipeHandler;
+  affectationDesactivee?: boolean;
 };
 
 export default function PhaseColumn({
@@ -39,6 +46,10 @@ export default function PhaseColumn({
   onEliminer,
   onReinitialiserLien,
   isLoading,
+  estPhase1 = false,
+  equipesCandidates = [],
+  onAffecterEquipe,
+  affectationDesactivee = false,
 }: Props) {
   const [editingNom, setEditingNom] = useState(false);
   const [nomDraft, setNomDraft] = useState(phase.nom);
@@ -128,6 +139,10 @@ export default function PhaseColumn({
             onEliminer={onEliminer}
             onReinitialiserLien={onReinitialiserLien}
             isLoading={isLoading}
+            estPhase1={estPhase1}
+            equipesCandidates={equipesCandidates}
+            onAffecterEquipe={onAffecterEquipe}
+            affectationDesactivee={affectationDesactivee}
           />
         ))}
       </div>

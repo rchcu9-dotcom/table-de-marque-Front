@@ -55,10 +55,17 @@ export type EquipeRef = {
    * organisateur uniquement. Au-dessus de zéro, le nom court n'est plus modifiable.
    */
   nbCandidatures?: number;
+  /** Groupe régional (ex. « Île-de-France ») — critère d'équilibrage du tirage des poules. */
+  groupeRegional?: string | null;
 };
 
 /** Corps de PATCH /inscription/equipes/:id : clé absente = inchangé, `nomComplet: null` = effacé. */
-export type ModificationEquipe = { nom?: string; nomComplet?: string | null };
+export type ModificationEquipe = {
+  nom?: string;
+  nomComplet?: string | null;
+  /** Toujours modifiable ; null l'efface. */
+  groupeRegional?: string | null;
+};
 
 export type ProfilRole = 'RESPONSABLE_EQUIPE' | 'ORGANISATEUR' | 'TABLE_DE_MARQUE';
 

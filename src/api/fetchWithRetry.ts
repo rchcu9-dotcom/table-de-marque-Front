@@ -29,15 +29,13 @@ export async function fetchWithRetry(
   options: RequestInit = {},
   retries = 3,
   baseDelay = 500,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(
-      () => controller.abort(),
-      DEFAULT_TIMEOUT_MS,
-    );
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       const response = await fetch(url, {
@@ -61,6 +59,9 @@ export async function fetchWithRetry(
       clearTimeout(timeoutId);
 
       if (error instanceof ServerError) {
+        // 4xx (refus métier : 409 « Chrono en marche », 422 contrôle de saisie…) : jamais
+        // rejoué, levé tout de suite pour afficher le message (spec tdm-saisie §2.2).
+        if (!isRetryableStatus(error.status)) throw error;
         lastError = error;
       } else if (
         error instanceof DOMException &&

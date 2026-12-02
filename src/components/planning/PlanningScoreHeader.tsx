@@ -28,6 +28,13 @@ export default function PlanningScoreHeader({ simulation }: Props) {
       {simulation.mode.effectifComplete && (
         <span className="text-amber-400">Effectif complété par des équipes fictives</span>
       )}
+      {(simulation.mode.nbNonSynchronisees ?? 0) > 0 && (
+        <span className="text-sky-300" data-testid="simulation-non-synchronisees">
+          {simulation.mode.nbNonSynchronisees} équipe
+          {simulation.mode.nbNonSynchronisees! > 1 ? "s" : ""} sans fiche saison, créée
+          {simulation.mode.nbNonSynchronisees! > 1 ? "s" : ""} à la synchronisation
+        </span>
+      )}
     </div>
   );
 }

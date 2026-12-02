@@ -14,6 +14,7 @@ export default defineConfig({
       "tests/e2e",
       "tests/e2e-prod",
       "tests/e2e-mock",
+      "tests/e2e-local",
       "tests/match-list.spec.ts"
     ]
   }

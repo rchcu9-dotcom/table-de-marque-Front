@@ -7,6 +7,7 @@ import {
   fetchMaCandidature,
 } from '../api/inscription';
 import { ServerError } from '../api/errors';
+import { isPlanningPublie } from '../utils/inscriptionMenus';
 import type {
   Edition,
   EditionEtape,
@@ -15,7 +16,9 @@ import type {
   StatutInscription,
 } from '../api/types/inscription.types';
 
-export const EDITION_QUERY_KEY = ['inscription', 'edition-courante'] as const;
+import { EDITION_QUERY_KEY } from './useEditionCourante';
+
+export { EDITION_QUERY_KEY };
 export const PROFIL_QUERY_KEY = (uid: string | null) =>
   ['inscription', 'profil', uid] as const;
 export const MA_CANDIDATURE_QUERY_KEY = (uid: string | null) =>
@@ -55,10 +58,25 @@ function lireDerniereEtape(): EditionEtape | null {
   }
 }
 
-function memoriserDerniereEtape(etape: EditionEtape | null) {
+/**
+ * Dernière publication du planning connue (spec cloture-2, C13) : en CLOTUREE,
+ * l'accueil montre la présentation tant que le planning n'est pas publié.
+ */
+export const PLANNING_PUBLIE_STORAGE_KEY = 'edition-planning-publie';
+
+function lirePlanningPublie(): boolean {
+  try {
+    return localStorage.getItem(PLANNING_PUBLIE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function memoriserDerniereEtape(etape: EditionEtape | null, planningPublie: boolean) {
   try {
     if (etape) localStorage.setItem(DERNIERE_ETAPE_STORAGE_KEY, etape);
     else localStorage.removeItem(DERNIERE_ETAPE_STORAGE_KEY);
+    localStorage.setItem(PLANNING_PUBLIE_STORAGE_KEY, String(planningPublie));
   } catch {
     // Stockage indisponible (navigation privée) : l'accueil attendra le serveur.
   }
@@ -79,6 +97,13 @@ export interface InscriptionSession {
   etapeAccueil: EditionEtape | null;
   /** Aucune étape connue et l'édition est en cours de chargement. */
   etapeAccueilEnAttente: boolean;
+  /**
+   * Planning publié (isPlanningPublie) : pilote les onglets publics et le
+   * sélecteur d'équipe (spec cloture-2 §5).
+   */
+  planningPublie: boolean;
+  /** Comme `planningPublie`, à défaut la dernière valeur connue (choix de l'accueil). */
+  planningPublieAccueil: boolean;
   profil: ProfilInscription | null;
   /**
    * Échec du chargement du profil (/auth/me). À distinguer de « profil sans
@@ -131,11 +156,22 @@ export function useInscriptionSession(): InscriptionSession {
 
   // undefined = pas encore de réponse ; null = aucune édition courante.
   const editionRecue = editionQuery.data;
+  const planningPublie = isPlanningPublie(
+    editionRecue?.etape ?? null,
+    editionRecue?.affichagePlanningPublic === true,
+  );
   useEffect(() => {
-    if (editionRecue !== undefined) memoriserDerniereEtape(editionRecue?.etape ?? null);
+    if (editionRecue !== undefined) {
+      memoriserDerniereEtape(
+        editionRecue?.etape ?? null,
+        isPlanningPublie(editionRecue?.etape ?? null, editionRecue?.affichagePlanningPublic === true),
+      );
+    }
   }, [editionRecue]);
   const etapeAccueil =
     editionRecue !== undefined ? editionRecue?.etape ?? null : lireDerniereEtape();
+  const planningPublieAccueil =
+    editionRecue !== undefined ? planningPublie : lirePlanningPublie();
 
   const statutInscription = maCandidatureQuery.data?.statut ?? null;
   const hasDossierAccess = statutInscription
@@ -147,6 +183,8 @@ export function useInscriptionSession(): InscriptionSession {
     etape: editionQuery.data?.etape ?? null,
     etapeAccueil,
     etapeAccueilEnAttente: etapeAccueil === null && editionQuery.isPending,
+    planningPublie,
+    planningPublieAccueil,
     profil: profilQuery.data ?? null,
     profilError: profilQuery.error ?? null,
     role: profilQuery.data?.role ?? null,

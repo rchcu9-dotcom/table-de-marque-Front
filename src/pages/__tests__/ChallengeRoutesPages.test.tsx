@@ -10,6 +10,17 @@ import ChallengeFinaleCombiPage from "../ChallengeFinaleCombiPage";
 import ChallengeFinaleAtelierGardienPage from "../ChallengeFinaleAtelierGardienPage";
 import type { ChallengeAllResponse, ChallengeAttempt, ChallengeEquipeResponse } from "../../api/challenge";
 import type { Team } from "../../api/team";
+import {
+  EQUIPES_2027_LIGNES,
+  EQUIPES_2027_ORDRE_ATTENDU,
+} from "../../utils/__tests__/fixtures/equipes2027.fixture";
+
+// TeamsPage passe par useEquipesTournoi (spec accueil-equipes-selon-formule),
+// qui lit la formule via useEditionCourante. undefined = pas de borne.
+let editionFormule: { nbPlacesMax: number } | undefined = undefined;
+vi.mock("../../hooks/useEditionCourante", () => ({
+  useEditionCourante: () => ({ data: editionFormule }),
+}));
 
 let teams: Team[] = [];
 let challengeAll: ChallengeAllResponse;
@@ -127,7 +138,24 @@ vi.mock("../../providers/SelectedTeamProvider", () => ({
 }));
 
 describe("TeamsPage", () => {
-  beforeEach(resetFixtures);
+  beforeEach(() => {
+    resetFixtures();
+    editionFormule = undefined;
+  });
+
+  it("dédoublonne les 20 lignes /equipes et borne à la formule (12 liens, poule A puis B)", () => {
+    teams = EQUIPES_2027_LIGNES;
+    editionFormule = { nbPlacesMax: 12 };
+
+    render(
+      <MemoryRouter>
+        <TeamsPage />
+      </MemoryRouter>,
+    );
+
+    const liens = screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/teams/"));
+    expect(liens.map((a) => a.textContent)).toEqual(EQUIPES_2027_ORDRE_ATTENDU);
+  });
 
   it("liste les equipes et construit les liens detail", () => {
     render(

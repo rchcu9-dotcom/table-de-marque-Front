@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { MemoryRouter, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
 
 import TableDeMarqueOperatorPage from "../TableDeMarqueOperatorPage";
 import type { MatchLiveDetail, EffectifsMatch } from "../../api/tableDeMarque";
@@ -31,6 +32,25 @@ vi.mock("../../api/tableDeMarque", () => ({
   fetchEffectifsMatch: vi.fn(),
 }));
 
+// L'écran opérateur (feature 2) a ses propres tests : ici, on vérifie seulement
+// que la page le rend pour un opérateur, avec son token.
+// Le stub expose matchInitial et compte ses montages (clé = paramètre ?match=).
+const montages = vi.fn();
+vi.mock("../../components/tableDeMarque/ecran/EcranOperateur", async () => {
+  const { useEffect } = await import("react");
+  function EcranOperateurStub({ token, matchInitial }: { token: string; matchInitial?: number | null }) {
+    useEffect(() => {
+      montages(matchInitial ?? null);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return (
+      <div data-testid="ecran-operateur-stub" data-match-initial={String(matchInitial ?? "")}>
+        {token}
+      </div>
+    );
+  }
+  return { default: EcranOperateurStub };
+});
+
 import * as api from "../../api/tableDeMarque";
 
 const LIVE_MOCK: MatchLiveDetail = {
@@ -54,11 +74,24 @@ const EFFECTIFS_MOCK: EffectifsMatch = {
   equipe2: { equipeId: 20, nom: "Paris", joueurs: [], coachs: [] },
 };
 
-function renderPage() {
+const navigation: { naviguer?: ReturnType<typeof useNavigate> } = {};
+function CaptureNavigate() {
+  const naviguer = useNavigate();
+  useEffect(() => {
+    navigation.naviguer = naviguer;
+  }, [naviguer]);
+  return null;
+}
+const naviguer = (url: string) => navigation.naviguer!(url);
+
+function renderPage(url = "/table-de-marque") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <TableDeMarqueOperatorPage />
+      <MemoryRouter initialEntries={[url]}>
+        <CaptureNavigate />
+        <TableDeMarqueOperatorPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -92,34 +125,81 @@ describe("TableDeMarqueOperatorPage", () => {
     expect(screen.queryByRole("button", { name: "Lancer l'annonce" })).not.toBeInTheDocument();
   });
 
-  it("un opérateur TABLE_DE_MARQUE voit les contrôles de pilotage du match", async () => {
-    mockUseInscriptionSession.mockReturnValue({
-      role: "TABLE_DE_MARQUE",
-      token: "test-token",
-      isLoading: false,
-    });
+  it.each(["TABLE_DE_MARQUE", "ORGANISATEUR"])(
+    "un %s ouvre directement l'écran opérateur, avec son token, sans passer par le sélecteur",
+    (role) => {
+      mockUseInscriptionSession.mockReturnValue({ role, token: "test-token", isLoading: false });
+      renderPage();
+
+      expect(screen.getByTestId("ecran-operateur-stub")).toHaveTextContent("test-token");
+      expect(screen.queryByRole("option", { name: "— Choisir un match —" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Vue lecture seule")).not.toBeInTheDocument();
+    },
+  );
+
+  it("un responsable d'équipe garde la vue lecture seule", async () => {
+    mockUseInscriptionSession.mockReturnValue({ role: "RESPONSABLE_EQUIPE", token: "t", isLoading: false });
     renderPage();
 
+    expect(screen.queryByTestId("ecran-operateur-stub")).not.toBeInTheDocument();
     await selectMatch();
+    expect(await screen.findByText("Vue lecture seule")).toBeInTheDocument();
+  });
+});
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Démarrer" })).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("Vue lecture seule")).not.toBeInTheDocument();
+// docs/specs/tdm-navigation-acces-operateur.md §2.4 — lien profond ?match=N.
+describe("TableDeMarqueOperatorPage — lien profond ?match=", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseInscriptionSession.mockReturnValue({ role: "ORGANISATEUR", token: "tok", isLoading: false });
   });
 
-  it("un ORGANISATEUR est aussi traité comme opérateur", async () => {
-    mockUseInscriptionSession.mockReturnValue({
-      role: "ORGANISATEUR",
-      token: "test-token",
-      isLoading: false,
-    });
-    renderPage();
+  const stub = () => screen.getByTestId("ecran-operateur-stub");
 
-    await selectMatch();
+  it("?match=33 : l'écran reçoit matchInitial = 33", () => {
+    renderPage("/table-de-marque?match=33");
+    expect(stub()).toHaveAttribute("data-match-initial", "33");
+  });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Démarrer" })).toBeInTheDocument(),
-    );
+  it.each(["/table-de-marque", "/table-de-marque?match=", "/table-de-marque?match=abc", "/table-de-marque?match=0", "/table-de-marque?match=-1", "/table-de-marque?match=3.5"])(
+    "%s : pas de match demandé (ouverture automatique)",
+    (url) => {
+      renderPage(url);
+      expect(stub()).toHaveAttribute("data-match-initial", "");
+    },
+  );
+
+  it("passer de ?match=33 à /table-de-marque (onglet « Table ») remonte l'écran en ouverture automatique", () => {
+    renderPage("/table-de-marque?match=33");
+    expect(montages).toHaveBeenLastCalledWith(33);
+
+    act(() => naviguer("/table-de-marque"));
+
+    expect(montages).toHaveBeenCalledTimes(2);
+    expect(montages).toHaveBeenLastCalledWith(null);
+    expect(stub()).toHaveAttribute("data-match-initial", "");
+  });
+
+  it("passer de ?match=33 à ?match=31 remonte l'écran sur le N°31", () => {
+    renderPage("/table-de-marque?match=33");
+    act(() => naviguer("/table-de-marque?match=31"));
+    expect(montages).toHaveBeenCalledTimes(2);
+    expect(stub()).toHaveAttribute("data-match-initial", "31");
+  });
+
+  it("un autre paramètre de l'URL ne remonte pas l'écran", () => {
+    renderPage("/table-de-marque?match=33");
+    act(() => naviguer("/table-de-marque?match=33&x=1"));
+    expect(montages).toHaveBeenCalledTimes(1);
+  });
+
+  it("critère 3 : un visiteur ou un responsable avec ?match= garde la vue lecture seule", () => {
+    for (const role of [null, "RESPONSABLE_EQUIPE"]) {
+      mockUseInscriptionSession.mockReturnValue({ role, token: role ? "t" : null, isLoading: false });
+      const { unmount } = renderPage("/table-de-marque?match=33");
+      expect(screen.queryByTestId("ecran-operateur-stub")).not.toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "— Choisir un match —" })).toBeInTheDocument();
+      unmount();
+    }
   });
 });

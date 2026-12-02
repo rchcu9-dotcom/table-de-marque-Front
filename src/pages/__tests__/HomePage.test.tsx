@@ -36,6 +36,12 @@ vi.mock("../../hooks/useTeams", () => ({
   }),
 }));
 
+// Formule du tournoi (spec accueil-equipes-selon-formule) : pas d'appel réseau
+// à /inscription/edition/courante, édition non chargée = pas de borne.
+vi.mock("../../hooks/useEditionCourante", () => ({
+  useEditionCourante: () => ({ data: undefined }),
+}));
+
 vi.mock("../../hooks/useMeals", () => ({
   useMeals: () => ({
     data: mockMeals,

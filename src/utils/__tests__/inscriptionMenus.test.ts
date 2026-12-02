@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getInscriptionMenuItems, isTournamentBuilt, getTournamentTabItems } from "../inscriptionMenus";
+import { getInscriptionMenuItems, isTournamentBuilt, getTournamentTabItems, isPlanningPublie } from "../inscriptionMenus";
 import type { EditionEtape, ProfilRole } from "../../api/types/inscription.types";
 import type { TabItem } from "../../components/navigation/tabsConfig";
 
@@ -9,7 +9,7 @@ import type { TabItem } from "../../components/navigation/tabsConfig";
 //
 // | Rôle                              | OUVERTES               | CLOTUREE     | DEMARRE |
 // |------------------------------------|-------------------------|--------------|---------|
-// | ORGANISATEUR                       | Inscription + Admin     | idem         | idem    |
+// | ORGANISATEUR                       | Inscription + Admin     | + Table      | + Table |
 // | TABLE_DE_MARQUE                    | Inscription             | Table        | Table   |
 // | RESPONSABLE_EQUIPE (sans dossier)  | Inscription             | rien         | rien    |
 // | RESPONSABLE_EQUIPE (avec dossier)  | Inscription + Dossier   | Dossier      | rien    |
@@ -49,13 +49,35 @@ describe("getInscriptionMenuItems", () => {
   });
 
   describe("rôle ORGANISATEUR", () => {
-    it.each([OUVERTES, CLOTUREE, DEMARRE])(
-      "retourne Inscription + Admin quelle que soit l'étape (%s)",
+    // docs/specs/tdm-navigation-acces-operateur.md §2.1 (critère 1).
+    it.each<EditionEtape | null>([null, "CREEE", "CREATION_NOUVEAU_TOURNOI", OUVERTES])(
+      "tournoi non construit (%s) : Inscription + Admin, sans Table de marque",
       (etape) => {
         const items = getInscriptionMenuItems("ORGANISATEUR", etape, false);
         expect(ids(items)).toEqual(["inscription", "admin"]);
       },
     );
+
+    it.each([CLOTUREE, DEMARRE])(
+      "tournoi construit (%s) : Inscription + Admin + Table de marque, en dernier",
+      (etape) => {
+        const items = getInscriptionMenuItems("ORGANISATEUR", etape, false);
+        expect(ids(items)).toEqual(["inscription", "admin", "table-de-marque"]);
+      },
+    );
+
+    it("l'item Table est le même que celui de TABLE_DE_MARQUE (libellés, chemin)", () => {
+      const orga = getInscriptionMenuItems("ORGANISATEUR", DEMARRE, false).at(-1);
+      const tdm = getInscriptionMenuItems("TABLE_DE_MARQUE", DEMARRE, false)[0];
+      expect(orga).toEqual(tdm);
+      expect(orga).toMatchObject({ label: "Table de marque", shortLabel: "Table", path: "/table-de-marque" });
+    });
+
+    it.each([CLOTUREE, DEMARRE])("n'est pas affecté par hasDossierAccess (%s)", (etape) => {
+      expect(ids(getInscriptionMenuItems("ORGANISATEUR", etape, true))).toEqual(
+        ids(getInscriptionMenuItems("ORGANISATEUR", etape, false)),
+      );
+    });
 
     it("n'est pas affecté par hasDossierAccess", () => {
       const withAccess = getInscriptionMenuItems("ORGANISATEUR", OUVERTES, true);
@@ -185,7 +207,7 @@ describe("getTournamentTabItems", () => {
   ];
 
   it("garde les items non-tournamentContent quels que soient le rôle et l'étape", () => {
-    expect(getTournamentTabItems(items, null, OUVERTES).map((i) => i.id)).toContain("home");
+    expect(getTournamentTabItems(items, null, OUVERTES, false).map((i) => i.id)).toContain("home");
   });
 
   // Spec `title-connexion-transverse-menu-conditionnel-rle-phase-verro.md` §5 (matrice
@@ -195,20 +217,61 @@ describe("getTournamentTabItems", () => {
   // `erreur-de-spec-il-sagit-dun-accs-depuis-admin-et-pas-plannin.md` (réglages organisateur
   // uniquement via /admin/*, jamais un raccourci depuis Planning).
   it("masque totalement planning pour l'ORGANISATEUR tant que le tournoi n'est pas construit (aucune exception de rôle)", () => {
-    const result = getTournamentTabItems(items, "ORGANISATEUR", OUVERTES);
+    const result = getTournamentTabItems(items, "ORGANISATEUR", OUVERTES, false);
     expect(result.map((i) => i.id)).toEqual(["home"]);
   });
 
   it("masque totalement planning pour tous les autres rôles tant que le tournoi n'est pas construit", () => {
-    expect(getTournamentTabItems(items, "RESPONSABLE_EQUIPE", OUVERTES).map((i) => i.id)).toEqual(["home"]);
-    expect(getTournamentTabItems(items, "TABLE_DE_MARQUE", OUVERTES).map((i) => i.id)).toEqual(["home"]);
-    expect(getTournamentTabItems(items, null, OUVERTES).map((i) => i.id)).toEqual(["home"]);
+    expect(getTournamentTabItems(items, "RESPONSABLE_EQUIPE", OUVERTES, false).map((i) => i.id)).toEqual(["home"]);
+    expect(getTournamentTabItems(items, "TABLE_DE_MARQUE", OUVERTES, false).map((i) => i.id)).toEqual(["home"]);
+    expect(getTournamentTabItems(items, null, OUVERTES, false).map((i) => i.id)).toEqual(["home"]);
   });
 
-  it("affiche tous les items avec le chemin d'origine une fois le tournoi construit, même pour l'ORGANISATEUR", () => {
-    const result = getTournamentTabItems(items, "ORGANISATEUR", CLOTUREE);
+  it("affiche tous les items avec le chemin d'origine une fois le planning publié, même pour l'ORGANISATEUR", () => {
+    const result = getTournamentTabItems(items, "ORGANISATEUR", CLOTUREE, true);
     expect(result.map((i) => i.id)).toEqual(["home", "planning", "tournament"]);
     expect(result.find((i) => i.id === "planning")?.path).toBe("/planning");
+  });
+
+  // Spec cloture-2, CA1 : le site public bascule à la publication, pas à la clôture.
+  it.each(["ORGANISATEUR", "RESPONSABLE_EQUIPE", "TABLE_DE_MARQUE", null] as const)(
+    "CLOTUREE non publiée : masque les onglets du tournoi (rôle %s)",
+    (role) => {
+      expect(getTournamentTabItems(items, role, CLOTUREE, false).map((i) => i.id)).toEqual(["home"]);
+    },
+  );
+
+  it("TOURNOI_DEMARRE : affiche les onglets, quel que soit le drapeau", () => {
+    expect(getTournamentTabItems(items, null, "TOURNOI_DEMARRE", false).map((i) => i.id)).toEqual([
+      "home",
+      "planning",
+      "tournament",
+    ]);
+  });
+
+  it("le drapeau seul ne suffit pas hors CLOTUREE / TOURNOI_DEMARRE", () => {
+    expect(getTournamentTabItems(items, null, OUVERTES, true).map((i) => i.id)).toEqual(["home"]);
+  });
+});
+
+describe("isPlanningPublie (spec cloture-2 §5)", () => {
+  it.each([
+    ["CREEE", false, false],
+    ["CREEE", true, false],
+    ["CREATION_NOUVEAU_TOURNOI", true, false],
+    [OUVERTES, true, false],
+    [CLOTUREE, false, false],
+    [CLOTUREE, true, true],
+    ["TOURNOI_DEMARRE", false, true],
+    ["TOURNOI_DEMARRE", true, true],
+    [null, true, false],
+  ] as const)("%s, publié = %s → %s", (etape, affichage, attendu) => {
+    expect(isPlanningPublie(etape, affichage)).toBe(attendu);
+  });
+
+  it("isTournamentBuilt reste vrai dès la clôture (menus Admin / Table de marque)", () => {
+    expect(isTournamentBuilt(CLOTUREE)).toBe(true);
+    expect(isPlanningPublie(CLOTUREE, false)).toBe(false);
   });
 });
 
@@ -222,5 +285,42 @@ describe("isTournamentBuilt", () => {
   it("retourne true une fois le tournoi construit (CLOTUREE, TOURNOI_DEMARRE)", () => {
     expect(isTournamentBuilt(CLOTUREE)).toBe(true);
     expect(isTournamentBuilt(DEMARRE)).toBe(true);
+  });
+});
+
+// Matrice complète (docs/specs/tdm-navigation-acces-operateur.md, critère 1) : seule la ligne
+// ORGANISATEUR change ; aucun autre rôle n'obtient « Table de marque » qu'aujourd'hui.
+describe("getInscriptionMenuItems — matrice complète rôle × étape × dossier", () => {
+  const etapes: Array<EditionEtape | null> = [null, "CREEE", "CREATION_NOUVEAU_TOURNOI", OUVERTES, CLOTUREE, DEMARRE];
+  const construit = (e: EditionEtape | null) => e === CLOTUREE || e === DEMARRE;
+
+  const attendu = (role: ProfilRole | null, etape: EditionEtape | null, dossier: boolean): string[] => {
+    switch (role) {
+      case "ORGANISATEUR":
+        return construit(etape) ? ["inscription", "admin", "table-de-marque"] : ["inscription", "admin"];
+      case "TABLE_DE_MARQUE":
+        return etape === OUVERTES ? ["inscription"] : ["table-de-marque"];
+      case "RESPONSABLE_EQUIPE":
+        if (etape === DEMARRE) return [];
+        if (etape === CLOTUREE) return dossier ? ["inscription"] : [];
+        return ["inscription"];
+      default:
+        return ["inscription"];
+    }
+  };
+
+  const cas = (["ORGANISATEUR", "TABLE_DE_MARQUE", "RESPONSABLE_EQUIPE", null] as Array<ProfilRole | null>).flatMap((role) =>
+    etapes.flatMap((etape) => [true, false].map((dossier) => [role, etape, dossier] as const)),
+  );
+
+  it.each(cas)("%s × %s × dossier=%s", (role, etape, dossier) => {
+    expect(ids(getInscriptionMenuItems(role, etape, dossier))).toEqual(attendu(role, etape, dossier));
+  });
+
+  it("« Table de marque » n'est jamais proposée à un responsable d'équipe ni à un visiteur", () => {
+    for (const [role, etape, dossier] of cas) {
+      if (role === "ORGANISATEUR" || role === "TABLE_DE_MARQUE") continue;
+      expect(ids(getInscriptionMenuItems(role, etape, dossier))).not.toContain("table-de-marque");
+    }
   });
 });

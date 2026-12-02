@@ -1,5 +1,6 @@
 import { useMatchLive } from "../../hooks/useMatchLive";
 import ChronoDisplay from "./ChronoDisplay";
+import { formatDuree } from "../../utils/saisie";
 
 type Props = {
   numMatch: number;
@@ -12,7 +13,9 @@ const ETAT_LABELS: Record<string, string> = {
   ANNONCE: "Annoncé",
   EN_COURS: "En cours",
   EN_PAUSE: "Pause",
-  TERMINE: "Terminé",
+  // Terminé non validé : score affiché, marqué provisoire (spec tdm-validation-resultat-et-impact §3).
+  TERMINE: "Terminé · provisoire",
+  VALIDE: "Terminé",
 };
 
 export default function ScoreBoard({ numMatch, equipe1Nom, equipe2Nom }: Props) {
@@ -28,10 +31,12 @@ export default function ScoreBoard({ numMatch, equipe1Nom, equipe2Nom }: Props) 
       <div className="flex items-center justify-between text-xs text-slate-400 uppercase">
         <span>Score en direct</span>
         <span
+          data-testid="match-live-etat"
+          data-provisoire={matchLive.etat === "TERMINE" ? "true" : undefined}
           className={`px-2 py-0.5 rounded-full text-xs font-medium ${
             matchLive.etat === "EN_COURS"
               ? "bg-emerald-900 text-emerald-300"
-              : matchLive.etat === "TERMINE"
+              : matchLive.etat === "VALIDE"
               ? "bg-slate-700 text-slate-300"
               : "bg-amber-900 text-amber-300"
           }`}
@@ -67,7 +72,7 @@ export default function ScoreBoard({ numMatch, equipe1Nom, equipe2Nom }: Props) 
           {activePenalites.map((p) => (
             <div key={p.id} className="flex justify-between">
               <span>Pénalité équipe {p.equipeId}</span>
-              <span>{p.dureeMinutes} min — {p.typePenaliteCode}</span>
+              <span>{formatDuree(p.dureeSecondes)} — {p.typePenaliteCode}</span>
             </div>
           ))}
         </div>

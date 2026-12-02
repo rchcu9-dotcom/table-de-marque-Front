@@ -7,6 +7,7 @@ import type { EditionEtape } from "../../api/types/inscription.types";
 let mockEtape: EditionEtape | null = null;
 let mockEnAttente = false;
 let mockACandidature = false;
+let mockPublieAccueil = false;
 
 vi.mock("../../hooks/useInscriptionSession", () => ({
   useInscriptionSession: () => ({
@@ -14,6 +15,8 @@ vi.mock("../../hooks/useInscriptionSession", () => ({
     etape: mockEtape,
     etapeAccueil: mockEtape,
     etapeAccueilEnAttente: mockEnAttente,
+    planningPublie: mockPublieAccueil,
+    planningPublieAccueil: mockPublieAccueil,
     profil: null,
     role: null,
     aUneCandidature: mockACandidature,
@@ -62,6 +65,7 @@ describe("AppRouter — route '/' conditionnelle par phase d'édition", () => {
   beforeEach(() => {
     mockEnAttente = false;
     mockACandidature = false;
+    mockPublieAccueil = false;
     sessionStorage.clear();
   });
 
@@ -74,8 +78,20 @@ describe("AppRouter — route '/' conditionnelle par phase d'édition", () => {
     expect(screen.queryByTestId("stub-home-page")).not.toBeInTheDocument();
   });
 
-  it("affiche HomePage quand l'étape n'est pas INSCRIPTIONS_OUVERTES (ex: CLOTUREE)", async () => {
+  // Spec cloture-2, C13 : en CLOTUREE, l'accueil bascule à la publication du planning.
+  it("affiche PresentationTournoiPage en CLOTUREE tant que le planning n'est pas publié", async () => {
     mockEtape = "CLOTUREE";
+    mockPublieAccueil = false;
+
+    await renderRouterAt("/");
+
+    expect(screen.getByTestId("stub-presentation-page")).toBeInTheDocument();
+    expect(screen.queryByTestId("stub-home-page")).not.toBeInTheDocument();
+  });
+
+  it("affiche HomePage en CLOTUREE une fois le planning publié", async () => {
+    mockEtape = "CLOTUREE";
+    mockPublieAccueil = true;
 
     await renderRouterAt("/");
 

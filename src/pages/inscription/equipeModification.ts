@@ -19,6 +19,7 @@ export function construireModification(
   equipe: EquipeRef,
   saisieNom: string,
   saisieNomComplet: string,
+  saisieGroupeRegional?: string,
 ): ModificationEquipe | null {
   const modification: ModificationEquipe = {};
   const nom = saisieNom.trim();
@@ -28,6 +29,12 @@ export function construireModification(
   const nomComplet = saisieNomComplet.trim();
   if (nomComplet !== (equipe.nomComplet ?? '')) {
     modification.nomComplet = nomComplet || null;
+  }
+  if (saisieGroupeRegional !== undefined) {
+    const groupeRegional = saisieGroupeRegional.trim().replace(/\s+/g, ' ');
+    if (groupeRegional !== (equipe.groupeRegional ?? '')) {
+      modification.groupeRegional = groupeRegional || null;
+    }
   }
   return Object.keys(modification).length > 0 ? modification : null;
 }

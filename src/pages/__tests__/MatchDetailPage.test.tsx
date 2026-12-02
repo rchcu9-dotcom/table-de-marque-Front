@@ -134,6 +134,13 @@ vi.mock("../../hooks/useMatchLive", () => ({
   matchLiveQueryKey: (n: number) => ["match-live", n],
 }));
 
+// Lien « Ouvrir à la table de marque » (docs/specs/tdm-navigation-acces-operateur.md §2.4) :
+// la page lit le rôle de la session. Visiteur par défaut.
+let mockRole: string | null = null;
+vi.mock("../../hooks/useInscriptionSession", () => ({
+  useInscriptionSession: () => ({ role: mockRole, etape: "TOURNOI_DEMARRE", isLoading: false }),
+}));
+
 vi.mock("../../hooks/usePartenaires", () => ({
   usePartenaires: () => ({ data: [], isLoading: false }),
 }));
@@ -167,6 +174,7 @@ describe("MatchDetailPage", () => {
   beforeEach(() => {
     mockMatch = { ...baseMatch };
     mockAllMatches = baseAllMatches.map((m) => ({ ...m }));
+    mockRole = null;
   });
 
   it("affiche le score et met en avant l'equipe gagnante", () => {
@@ -262,5 +270,67 @@ describe("MatchDetailPage", () => {
     expect(screen.getByTestId("poule-slider-card-4")).toBeInTheDocument();
     expect(screen.getByTestId("poule-slider-card-5")).toBeInTheDocument();
     expect(screen.getByTestId("summary-card-5")).toBeInTheDocument();
+  });
+});
+
+describe("MatchDetailPage — lien vers la table de marque", () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: vi.fn(), writable: true });
+  });
+
+  beforeEach(() => {
+    mockMatch = { ...baseMatch, id: "33" };
+    mockAllMatches = baseAllMatches.map((m) => ({ ...m }));
+    mockRole = null;
+  });
+
+  function rendre(id = "33") {
+    render(
+      <MemoryRouter initialEntries={[`/matches/${id}`]}>
+        <Routes>
+          <Route path="/matches/:id" element={<MatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it.each(["ORGANISATEUR", "TABLE_DE_MARQUE"])("%s : lien vers /table-de-marque?match=33", (role) => {
+    mockRole = role;
+    rendre();
+
+    const lien = screen.getByTestId("lien-table-de-marque");
+    expect(lien).toHaveTextContent("Ouvrir à la table de marque");
+    expect(lien).toHaveAttribute("href", "/table-de-marque?match=33");
+  });
+
+  it.each([null, "RESPONSABLE_EQUIPE"])("critère 3 : %s n'a pas de lien", (role) => {
+    mockRole = role;
+    rendre();
+
+    expect(screen.queryByTestId("lien-table-de-marque")).not.toBeInTheDocument();
+  });
+
+  it.each<Match["competitionType"]>(["5v5", "3v3", undefined])("match %s : lien présent", (competitionType) => {
+    mockRole = "ORGANISATEUR";
+    mockMatch = { ...mockMatch, competitionType };
+    rendre();
+
+    expect(screen.getByTestId("lien-table-de-marque")).toBeInTheDocument();
+  });
+
+  it("challenge : pas de lien (la table de marque ne gère que les matchs)", () => {
+    mockRole = "ORGANISATEUR";
+    mockMatch = { ...mockMatch, competitionType: "challenge" };
+    rendre();
+
+    expect(screen.queryByTestId("lien-table-de-marque")).not.toBeInTheDocument();
+  });
+
+  it("identifiant non numérique : pas de lien", () => {
+    mockRole = "ORGANISATEUR";
+    mockMatch = { ...mockMatch, id: "abc" };
+    rendre("abc");
+
+    expect(screen.queryByTestId("lien-table-de-marque")).not.toBeInTheDocument();
   });
 });

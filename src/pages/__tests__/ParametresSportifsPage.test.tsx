@@ -252,6 +252,35 @@ describe("ParametresSportifsPage — formule sportive figée au lancement (spec 
     },
   );
 
+  // Spec cloture-2, G3 / CA5 : planning publié → formule figée, dépublié → modifiable.
+  it("CLOTUREE avec le planning publié : lecture seule et bandeau", async () => {
+    mockUseInscriptionSession.mockReturnValue({
+      role: "ORGANISATEUR",
+      token: "test-token",
+      edition: { id: 1, etape: "CLOTUREE", affichagePlanningPublic: true },
+      isLoading: false,
+    });
+    renderPage();
+
+    await screen.findByText("Durées et patinoires");
+    expect(screen.getByRole("status")).toHaveTextContent(MESSAGE_FORMULE_FIGEE);
+    expect(screen.queryByRole("button", { name: "Enregistrer" })).not.toBeInTheDocument();
+  });
+
+  it("CLOTUREE avec le planning dépublié : de nouveau modifiable", async () => {
+    mockUseInscriptionSession.mockReturnValue({
+      role: "ORGANISATEUR",
+      token: "test-token",
+      edition: { id: 1, etape: "CLOTUREE", affichagePlanningPublic: false },
+      isLoading: false,
+    });
+    renderPage();
+
+    await screen.findByText("Durées et patinoires");
+    expect(screen.queryByText(MESSAGE_FORMULE_FIGEE)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Enregistrer" }).length).toBeGreaterThan(0);
+  });
+
   it("édition active lancée mais édition en préparation : cible la préparation, modifiable", async () => {
     session("TOURNOI_DEMARRE");
     mockUseEditionEnPreparation.mockReturnValue({ data: { id: 2, etape: "CREATION_NOUVEAU_TOURNOI" } });

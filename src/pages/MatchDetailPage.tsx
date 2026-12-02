@@ -1,5 +1,5 @@
 import React from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { useMatch, useMatches } from "../hooks/useMatches";
 import { useMatchLive } from "../hooks/useMatchLive";
 import ScoreBoard from "../components/tableDeMarque/ScoreBoard";
@@ -21,6 +21,9 @@ import { usePartenaires } from "../hooks/usePartenaires";
 import type { Partenaire } from "../api/partenaire";
 import { buildNamingTitle, getNamingPartnerForCode } from "../utils/namingPartners";
 import { resolveTeamLabel } from "../utils/amicalTeams";
+import { useInscriptionSession } from "../hooks/useInscriptionSession";
+import { estOperateur } from "../utils/rolesOperateur";
+import { lienTableDeMarque as urlTableDeMarque } from "../utils/lienTableDeMarque";
 
 const compIcon: Record<string, string> = {
   "5v5": icon5v5,
@@ -119,6 +122,12 @@ export default function MatchDetailPage() {
   const { data: partenairesData } = usePartenaires();
   const namingPartners = (partenairesData ?? []).filter((p) => p.type === "naming");
   const competitionType = (data?.competitionType ?? "5v5").toLowerCase();
+  // Lien vers la table de marque : opérateurs seulement, matchs 5v5/3v3 (pas de challenge).
+  const { role } = useInscriptionSession();
+  const lienTableDeMarque =
+    estOperateur(role) && numMatch !== undefined && competitionType !== "challenge"
+      ? urlTableDeMarque(numMatch)
+      : null;
   const isJ3FiveV5 = competitionType === "5v5" && data?.jour === "J3";
   const classementKey = React.useMemo(
     () => (isJ3FiveV5 ? "" : (data?.pouleCode || data?.pouleName || "").trim()),
@@ -354,6 +363,16 @@ export default function MatchDetailPage() {
           )}
         </div>
       </Card>
+
+      {lienTableDeMarque && (
+        <Link
+          to={lienTableDeMarque}
+          data-testid="lien-table-de-marque"
+          className="inline-flex items-center gap-2 self-start rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+        >
+          Ouvrir à la table de marque
+        </Link>
+      )}
 
       {showLive && numMatch && (
         <ScoreBoard

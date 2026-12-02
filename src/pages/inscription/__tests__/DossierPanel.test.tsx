@@ -148,6 +148,21 @@ describe("DossierPanel", () => {
     expect(radioAtt).not.toBeChecked();
   });
 
+  it("offers the G (gardien) poste, exclusive with the others (spec cloture-1, J7)", async () => {
+    render(<DossierPanel token="tok" readOnly={false} onClose={() => {}} />);
+    await screen.findByText("Joueurs (0)");
+
+    const joueurSection = screen.getByText("Joueurs (0)").closest("section")!;
+    const radios = within(joueurSection).getAllByRole("radio");
+    expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(["D", "DEF", "ATT", "G"]);
+
+    const radioG = within(joueurSection).getByRole("radio", { name: "G" });
+    fireEvent.click(within(joueurSection).getByRole("radio", { name: "ATT" }));
+    fireEvent.click(radioG);
+    expect(radioG).toBeChecked();
+    expect(within(joueurSection).getByRole("radio", { name: "ATT" })).not.toBeChecked();
+  });
+
   it("populates the année d'âge select from the edition's configured years", async () => {
     mockEdition([2013, 2014]);
     render(<DossierPanel token="tok" readOnly={false} onClose={() => {}} />);

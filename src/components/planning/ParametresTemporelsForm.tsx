@@ -42,6 +42,16 @@ export default function ParametresTemporelsForm({
   const [nbPatinoires, setNbPatinoires] = useState(
     numberField(parametres.nbPatinoires),
   );
+  // Ordonnancement sur la patinoire (spec planning-ordonnancement-patinoire-et-surfacage).
+  const [surfacageTousLesNMatchs, setSurfacageTousLesNMatchs] = useState(
+    numberField(parametres.surfacageTousLesNMatchs ?? null),
+  );
+  const [surfacageAvantFinale, setSurfacageAvantFinale] = useState(
+    parametres.surfacageAvantFinale ?? false,
+  );
+  const [delaiClotureClassementMin, setDelaiClotureClassementMin] = useState(
+    numberField(parametres.delaiClotureClassementMin ?? null),
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +61,9 @@ export default function ParametresTemporelsForm({
       dureeMatchFinalMin,
       dureeInterMatchMin: parseOptionalInt(dureeInterMatchMin),
       nbPatinoires: parseOptionalInt(nbPatinoires),
+      surfacageTousLesNMatchs: parseOptionalInt(surfacageTousLesNMatchs),
+      surfacageAvantFinale,
+      delaiClotureClassementMin: parseOptionalInt(delaiClotureClassementMin),
     });
   };
 
@@ -111,6 +124,45 @@ export default function ParametresTemporelsForm({
             disabled={readOnly}
             className="w-full px-2 py-1 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm disabled:opacity-50"
           />
+        </label>
+        <label className="text-xs text-slate-400 space-y-1">
+          Surfaçage tous les N matchs
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={surfacageTousLesNMatchs}
+            placeholder="vide = après chaque match"
+            onChange={(e) => setSurfacageTousLesNMatchs(e.target.value)}
+            disabled={readOnly}
+            className="w-full px-2 py-1 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm disabled:opacity-50"
+          />
+        </label>
+        <label className="text-xs text-slate-400 space-y-1">
+          Délai de clôture des classements (min)
+          <input
+            type="number"
+            min={0}
+            max={240}
+            value={delaiClotureClassementMin}
+            placeholder="défaut : 0"
+            onChange={(e) => setDelaiClotureClassementMin(e.target.value)}
+            disabled={readOnly}
+            aria-describedby="aide-delai-cloture"
+            className="w-full px-2 py-1 rounded bg-slate-800 border border-slate-600 text-slate-100 text-sm disabled:opacity-50"
+          />
+          <span id="aide-delai-cloture" className="block text-slate-500">
+            Entre le dernier match d'une poule et le premier match qui en dépend.
+          </span>
+        </label>
+        <label className="col-span-2 flex items-center gap-2 text-xs text-slate-300">
+          <input
+            type="checkbox"
+            checked={surfacageAvantFinale}
+            onChange={(e) => setSurfacageAvantFinale(e.target.checked)}
+            disabled={readOnly}
+          />
+          Surfaçage avant la finale (même si le bloc de N matchs n'est pas plein)
         </label>
       </div>
       {!readOnly && (

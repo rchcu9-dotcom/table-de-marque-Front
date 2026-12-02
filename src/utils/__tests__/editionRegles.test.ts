@@ -39,26 +39,39 @@ describe("editionRegles — miroir de edition-regles.ts du back", () => {
     "MESSAGE_INSCRIPTION_FIGEE",
     "MESSAGE_FORMULE_FIGEE",
     "MESSAGE_RETOUR_AVEC_CANDIDATURES",
+    "MESSAGE_PLANNING_PUBLIE",
+    "MESSAGE_PLANNING_NON_PUBLIE",
   ] as const)("%s est identique au back", (nom) => {
     expect(messageBack(SOURCE_BACK!, nom)).toBe(regles[nom]);
   });
 });
 
-describe("règles par étape (spec § 2.1)", () => {
+describe("règles par étape (spec § 2.1, cloture-2 G3)", () => {
   it.each([
-    ["CREEE", true, true],
-    ["CREATION_NOUVEAU_TOURNOI", true, true],
-    ["INSCRIPTIONS_OUVERTES", false, true],
-    ["CLOTUREE", false, true],
-    ["TOURNOI_DEMARRE", false, false],
-  ] as const)("%s : inscription = %s, formule = %s", (etape, inscription, formule) => {
-    expect(regles.parametresInscriptionModifiables(etape)).toBe(inscription);
-    expect(regles.formuleSportiveModifiable(etape)).toBe(formule);
-  });
+    // étape, inscription, formule (non publié), formule (publié)
+    ["CREEE", true, true, true],
+    ["CREATION_NOUVEAU_TOURNOI", true, true, true],
+    ["INSCRIPTIONS_OUVERTES", false, true, true],
+    ["CLOTUREE", false, true, false],
+    ["TOURNOI_DEMARRE", false, false, false],
+  ] as const)(
+    "%s : inscription = %s, formule = %s, formule publiée = %s",
+    (etape, inscription, formule, formulePubliee) => {
+      expect(regles.parametresInscriptionModifiables(etape)).toBe(inscription);
+      expect(regles.formuleSportiveModifiable(etape, false)).toBe(formule);
+      expect(regles.formuleSportiveModifiable(etape, true)).toBe(formulePubliee);
+    },
+  );
 
   it("une étape inconnue n'est jamais supposée modifiable", () => {
     const inconnue = undefined as unknown as EditionEtape;
     expect(regles.parametresInscriptionModifiables(inconnue)).toBe(false);
-    expect(regles.formuleSportiveModifiable(inconnue)).toBe(false);
+    expect(regles.formuleSportiveModifiable(inconnue, false)).toBe(false);
+  });
+
+  it("G2 : rouvrir depuis CLOTUREE est bloqué seulement quand le planning est publié", () => {
+    expect(regles.reouvertureBloqueeParPublication("CLOTUREE", "INSCRIPTIONS_OUVERTES", true)).toBe(true);
+    expect(regles.reouvertureBloqueeParPublication("CLOTUREE", "INSCRIPTIONS_OUVERTES", false)).toBe(false);
+    expect(regles.reouvertureBloqueeParPublication("INSCRIPTIONS_OUVERTES", "CLOTUREE", true)).toBe(false);
   });
 });

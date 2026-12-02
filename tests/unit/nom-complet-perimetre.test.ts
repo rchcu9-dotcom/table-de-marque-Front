@@ -13,6 +13,8 @@ const srcDir = resolve(testDir, "../../src");
 
 /** Seuls fichiers de front/src (hors tests) autorisés à mentionner nomComplet / equipeNomComplet. */
 const AUTORISES = [
+  // Tirage des poules : équipes candidates, route organisateur (GET /format-graphe/:id/equipes-candidates).
+  "api/formatGraphe.ts",
   "api/inscription.ts",
   "api/types/inscription.types.ts",
   "components/admin/AjouterEquipeReferentielPanel.tsx",

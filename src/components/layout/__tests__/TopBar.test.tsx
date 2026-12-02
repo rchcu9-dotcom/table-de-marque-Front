@@ -5,6 +5,13 @@ import { MemoryRouter } from "react-router-dom";
 
 import TopBar from "../TopBar";
 import type { EditionEtape, ProfilRole } from "../../../api/types/inscription.types";
+import type { Team } from "../../../api/team";
+import {
+  EQUIPES_14_LIGNES,
+  EQUIPES_2026_LIGNES,
+  EQUIPES_2027_LIGNES,
+  EQUIPES_2027_ORDRE_ATTENDU,
+} from "../../../utils/__tests__/fixtures/equipes2027.fixture";
 
 type SelectedTeam = { id: string; name: string; logoUrl?: string; muted?: boolean };
 
@@ -13,10 +20,14 @@ const mockSetSelectedTeam = vi.fn();
 const mockToggleMuted = vi.fn();
 const mockNavigate = vi.fn();
 
-const mockTeams = [
+const DEFAULT_TEAMS: Team[] = [
   { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
   { id: "paris", name: "Paris", logoUrl: "logo-paris" },
 ];
+let mockTeams: Team[] = DEFAULT_TEAMS;
+// Spec accueil-equipes-selon-formule : le sélecteur lit l'édition via useEditionCourante
+// (borne nbPlacesMax). undefined = édition non chargée, pas de borne.
+let mockEditionFormule: { nbPlacesMax: number } | undefined = undefined;
 
 vi.mock("../../../providers/SelectedTeamProvider", () => ({
   useSelectedTeam: () => ({
@@ -32,12 +43,18 @@ vi.mock("../../../providers/SelectedTeamProvider", () => ({
 // mockEtape par défaut = 'CLOTUREE' (tournoi construit) pour préserver le
 // comportement des tests existants du sélecteur, qui ne portent pas sur le
 // masquage par étape (voir describe dédié plus bas).
+// Spec cloture-2 : le sélecteur et les onglets publics suivent la publication
+// du planning (mockPublie, vrai par défaut pour les tests du sélecteur).
 let mockEtape: EditionEtape | null = "CLOTUREE";
 let mockRole: ProfilRole | null = null;
+let mockPublie = true;
 vi.mock("../../../hooks/useInscriptionSession", () => ({
   useInscriptionSession: () => ({
     role: mockRole,
     etape: mockEtape,
+    edition: mockEtape ? { affichagePlanningPublic: mockPublie } : null,
+    planningPublie:
+      mockEtape === "TOURNOI_DEMARRE" || (mockEtape === "CLOTUREE" && mockPublie),
     hasDossierAccess: false,
     isLoading: false,
   }),
@@ -53,6 +70,10 @@ vi.mock("../../../auth/AuthContext", () => ({
 
 vi.mock("../../../hooks/useTeams", () => ({
   useTeams: () => ({ data: mockTeams, isLoading: false, isError: false }),
+}));
+
+vi.mock("../../../hooks/useEditionCourante", () => ({
+  useEditionCourante: () => ({ data: mockEditionFormule }),
 }));
 
 vi.mock("react-router-dom", async (orig) => {
@@ -76,6 +97,9 @@ beforeEach(() => {
   mockAuthUser = null;
   mockEtape = "CLOTUREE";
   mockRole = null;
+  mockPublie = true;
+  mockTeams = DEFAULT_TEAMS;
+  mockEditionFormule = undefined;
   mockSetSelectedTeam.mockClear();
   mockToggleMuted.mockClear();
   mockNavigate.mockClear();
@@ -169,8 +193,31 @@ describe("TopBar — masquage du bouton Suivre une équipe avant clôture", () =
     expect(screen.queryByRole("button", { name: "Suivre une équipe" })).not.toBeInTheDocument();
   });
 
-  it("affiche le bouton quand etape = CLOTUREE", () => {
+  it("affiche le bouton quand etape = CLOTUREE et planning publié", () => {
     mockEtape = "CLOTUREE";
+    renderTopBar();
+
+    expect(screen.getByRole("button", { name: "Suivre une équipe" })).toBeInTheDocument();
+  });
+
+  // Spec cloture-2, CA1 : avant publication, le visiteur ne voit pas le tournoi.
+  it.each([null, "ORGANISATEUR"] as const)(
+    "masque le bouton et les onglets du tournoi quand etape = CLOTUREE non publiée (rôle %s)",
+    (role) => {
+      mockEtape = "CLOTUREE";
+      mockPublie = false;
+      mockRole = role;
+      renderTopBar();
+
+      expect(screen.queryByRole("button", { name: "Suivre une équipe" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Planning" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Planning")).not.toBeInTheDocument();
+    },
+  );
+
+  it("affiche le bouton en TOURNOI_DEMARRE même si le drapeau est faux", () => {
+    mockEtape = "TOURNOI_DEMARRE";
+    mockPublie = false;
     renderTopBar();
 
     expect(screen.getByRole("button", { name: "Suivre une équipe" })).toBeInTheDocument();
@@ -236,18 +283,28 @@ describe("TopBar — composition barre visible / hamburger", () => {
     ]);
   });
 
-  it("tournoi construit : la barre visible porte Accueil, Planning, Tournoi 5v5, Inscription, Admin", () => {
+  it("tournoi construit : la barre visible porte Accueil, Planning, Tournoi 5v5, Inscription, Admin, Table de marque", () => {
     mockEtape = "CLOTUREE";
     mockRole = "ORGANISATEUR";
     renderTopBar();
 
+    // docs/specs/tdm-navigation-acces-operateur.md §2.1 : Table de marque, en dernier.
     expect(visibleBarLabels()).toEqual([
       "Accueil",
       "Planning",
       "Tournoi 5v5",
       "Inscription",
       "Admin",
+      "Table de marque",
     ]);
+  });
+
+  it("organisateur, inscriptions ouvertes : pas de Table de marque dans la barre", () => {
+    mockEtape = "INSCRIPTIONS_OUVERTES";
+    mockRole = "ORGANISATEUR";
+    renderTopBar();
+
+    expect(visibleBarLabels()).not.toContain("Table de marque");
   });
 
   it.each<[ProfilRole | null, EditionEtape]>([
@@ -335,5 +392,71 @@ describe("TopBar — bouton de connexion (AuthButton)", () => {
       screen.getByRole("button", { name: "Accéder à mon profil" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Se connecter" })).not.toBeInTheDocument();
+  });
+});
+
+describe("TopBar — sélecteur borné par la formule du tournoi (accueil-equipes-selon-formule)", () => {
+  function ouvrirSelecteur() {
+    fireEvent.click(screen.getByRole("button", { name: "Suivre une équipe" }));
+    const titre = screen.getByText("Quelle équipe suivre ?");
+    const grille = titre.nextElementSibling as HTMLElement;
+    // Le premier bouton (« ? ») annule la sélection : ce n'est pas une équipe.
+    return within(grille)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("title") !== "Aucune sélection");
+  }
+
+  it("CA2 — 20 lignes /equipes et nbPlacesMax = 12 : 12 entrées distinctes, poule A puis B", () => {
+    mockTeams = EQUIPES_2027_LIGNES;
+    mockEditionFormule = { nbPlacesMax: 12 };
+    renderTopBar();
+
+    const entrees = ouvrirSelecteur();
+    const noms = entrees.map((b) => b.getAttribute("title"));
+    expect(noms).toEqual(EQUIPES_2027_ORDRE_ATTENDU);
+    expect(new Set(noms).size).toBe(12);
+  });
+
+  it("CA3 — édition 2026 (16 équipes, nbPlacesMax = 16) : 16 entrées", () => {
+    mockTeams = EQUIPES_2026_LIGNES;
+    mockEditionFormule = { nbPlacesMax: 16 };
+    renderTopBar();
+
+    expect(ouvrirSelecteur()).toHaveLength(16);
+  });
+
+  it("CA4 — édition non chargée : toutes les équipes dédoublonnées, plus de borne à 16", () => {
+    mockTeams = [
+      ...EQUIPES_14_LIGNES,
+      ...["X1", "X2", "X3"].map((n) => ({ id: n, name: n })),
+    ];
+    mockEditionFormule = undefined;
+    renderTopBar();
+
+    expect(ouvrirSelecteur()).toHaveLength(17);
+  });
+
+  it("CA5 — 14 équipes distinctes et nbPlacesMax = 12 : 12 entrées", () => {
+    mockTeams = EQUIPES_14_LIGNES;
+    mockEditionFormule = { nbPlacesMax: 12 };
+    renderTopBar();
+
+    expect(ouvrirSelecteur()).toHaveLength(12);
+  });
+
+  it("sélectionner une équipe en double garde la ligne de la poule J1", () => {
+    mockTeams = EQUIPES_2027_LIGNES;
+    mockEditionFormule = { nbPlacesMax: 12 };
+    renderTopBar();
+
+    const champigny = ouvrirSelecteur().find((b) => b.getAttribute("title") === "Champigny")!;
+    fireEvent.click(champigny);
+
+    expect(mockSetSelectedTeam).toHaveBeenCalledWith({
+      id: "Champigny",
+      name: "Champigny",
+      logoUrl: "http://localhost:5173/assets/logos/champigny.png",
+      muted: false,
+    });
   });
 });

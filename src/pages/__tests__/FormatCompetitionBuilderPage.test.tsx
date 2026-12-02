@@ -73,6 +73,20 @@ const GRAPHE_MOCK: FormatGraphe = {
   genereDepuisPreset: null,
 };
 
+const CANDIDATES_MOCK = [
+  {
+    equipeRefId: 4,
+    nom: "Rennes",
+    nomComplet: null,
+    logoUrl: null,
+    groupeRegional: "Bretagne",
+    statutInscription: null,
+    retenue: false,
+    taEquipeId: null,
+    placeId: null,
+  },
+];
+
 let qc: QueryClient;
 
 function renderPage(initialPath = "/admin/format-competition") {
@@ -191,6 +205,28 @@ describe("FormatCompetitionBuilderPage", () => {
     await waitFor(() => expect(api.fetchFormatGraphe).toHaveBeenCalledWith(1, "test-token"));
     expect(api.fetchFormatGraphe).not.toHaveBeenCalledWith(2, "test-token");
     expect(screen.getByRole("status")).toHaveTextContent(MESSAGE_FORMULE_FIGEE);
+  });
+
+  // Spec cloture-2, G3 / CA5 : planning publié → constructeur en lecture seule.
+  it.each([
+    [true, true],
+    [false, false],
+  ])("CLOTUREE, planning publié = %s : bandeau de verrou = %s", async (publie, verrou) => {
+    mockUseInscriptionSession.mockReturnValue({
+      role: "ORGANISATEUR",
+      token: "test-token",
+      edition: { id: 1, etape: "CLOTUREE", affichagePlanningPublic: publie },
+      isLoading: false,
+    });
+    mockUseEditionEnPreparation.mockReturnValue({ data: null });
+    renderPage();
+
+    await waitFor(() => expect(api.fetchFormatGraphe).toHaveBeenCalledWith(1, "test-token"));
+    if (verrou) {
+      expect(await screen.findByText(MESSAGE_FORMULE_FIGEE)).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText(MESSAGE_FORMULE_FIGEE)).not.toBeInTheDocument();
+    }
   });
 
   it("?edition=demarree : gèle le canevas (pointer-events-none) pour empêcher toute interaction", async () => {

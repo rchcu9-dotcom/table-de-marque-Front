@@ -24,9 +24,12 @@ import {
 } from "../hooks/useCreneauxActivite";
 import ParametresTemporelsForm from "../components/planning/ParametresTemporelsForm";
 import FormatCompetitionForm from "../components/planning/FormatCompetitionForm";
+import DureesPenaliteForm from "../components/planning/DureesPenaliteForm";
 import EditionJoursTable from "../components/planning/EditionJoursTable";
 import ActiviteCatalogueTable from "../components/planning/ActiviteCatalogueTable";
 import CreneauxActiviteTable from "../components/planning/CreneauxActiviteTable";
+import GrillesCreneauxPanel from "../components/planning/grille/GrillesCreneauxPanel";
+import { useApercuGrille, useGenererGrille } from "../hooks/useGrilleCreneaux";
 import Spinner from "../components/ds/Spinner";
 import BandeauVerrou from "../components/admin/BandeauVerrou";
 import { useConflitVerrou } from "../hooks/useConflitVerrou";
@@ -54,7 +57,7 @@ export default function ParametresSportifsPage() {
   const editionId = editionCible?.id;
   // Formule sportive figée au lancement du tournoi (règle appliquée aussi côté
   // back, 409), indépendamment de ?edition=demarree qui ne fait que cibler.
-  const formuleFigee = !!editionCible && !formuleSportiveModifiable(editionCible.etape);
+  const formuleFigee = !!editionCible && !formuleSportiveModifiable(editionCible.etape, editionCible.affichagePlanningPublic === true);
   const readOnly = consultationEditionDemarree || formuleFigee;
 
   const {
@@ -76,6 +79,8 @@ export default function ParametresSportifsPage() {
   const createCreneau = useCreateCreneauActivite(editionId ?? 0, token ?? "");
   const updateCreneau = useUpdateCreneauActivite(editionId ?? 0, token ?? "");
   const deleteCreneau = useDeleteCreneauActivite(editionId ?? 0, token ?? "");
+  const apercuGrille = useApercuGrille(editionId ?? 0, token ?? "");
+  const genererGrille = useGenererGrille(editionId ?? 0, token ?? "");
   const conflit = useConflitVerrou([
     updateParametres.error,
     upsertJour.error,
@@ -86,6 +91,7 @@ export default function ParametresSportifsPage() {
     createCreneau.error,
     updateCreneau.error,
     deleteCreneau.error,
+    genererGrille.error,
   ]);
 
   if (sessionLoading) {
@@ -156,6 +162,15 @@ export default function ParametresSportifsPage() {
           </div>
 
           <div className="bg-slate-800 border border-slate-700 rounded-xl p-4">
+            <DureesPenaliteForm
+              parametres={parametres}
+              onSave={(payload) => updateParametres.mutate(payload)}
+              isSaving={updateParametres.isPending}
+              readOnly={readOnly}
+            />
+          </div>
+
+          <div className="bg-slate-800 border border-slate-700 rounded-xl p-4">
             <FormatCompetitionForm
               parametres={parametres}
               onSave={(payload) => updateParametres.mutate(payload)}
@@ -186,6 +201,18 @@ export default function ParametresSportifsPage() {
                 deleteActivite.isPending
               }
               readOnly={readOnly}
+            />
+          </div>
+
+          <div className="bg-slate-800 border border-slate-700 rounded-xl p-4">
+            <GrillesCreneauxPanel
+              jours={jours ?? []}
+              activites={activitesCatalogue ?? []}
+              creneaux={creneauxActivite ?? []}
+              nbPlacesMax={parametres.nbPlacesMax}
+              readOnly={readOnly}
+              apercuMutation={apercuGrille}
+              genererMutation={genererGrille}
             />
           </div>
 

@@ -2,7 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import type { Match } from "../api/match";
 import { useMatches } from "../hooks/useMatches";
-import { useTeams } from "../hooks/useTeams";
+import { useEquipesTournoi } from "../hooks/useEquipesTournoi";
 import { useMeals } from "../hooks/useMeals";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
 import homeIcon from "../assets/icons/nav/home.png";
@@ -745,7 +745,7 @@ function InlineMatchCard({
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const { data: teams } = useTeams();
+  const { data: equipesTournoi } = useEquipesTournoi();
   const { selectedTeam } = useSelectedTeam();
   const { data: rawMatches } = useMatches();
   const matches = rawMatches ?? [];
@@ -1213,7 +1213,7 @@ const resolveMatchRoute = React.useCallback(
             {selectedTeam?.name && <span className="text-xs text-emerald-200">Équipe suivie : {selectedTeam.name}</span>}
           </div>
           <TeamGrid
-            teams={(teams ?? []).slice(0, 16)}
+            teams={equipesTournoi}
             onSelect={(team) => navigate(`/teams/${encodeURIComponent(team.id)}`)}
           />
         </section>

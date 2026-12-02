@@ -77,10 +77,18 @@ describe("MatchStateControls", () => {
   });
 
   describe("état TERMINE", () => {
-    it("n'affiche aucun bouton d'action (D4 — match non réouvrable)", () => {
+    it("n'affiche aucun bouton d'action et invite à valider le résultat (feature 4)", () => {
       renderControls("TERMINE");
       expect(screen.queryByRole("button")).not.toBeInTheDocument();
-      expect(screen.getByText(/terminé/i)).toBeInTheDocument();
+      expect(screen.getByTestId("etat-match-fin")).toHaveTextContent("Match terminé : valide le résultat ci-dessous.");
+    });
+  });
+
+  describe("état VALIDE", () => {
+    it("n'affiche aucun bouton d'action : « Résultat validé. »", () => {
+      renderControls("VALIDE");
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(screen.getByTestId("etat-match-fin")).toHaveTextContent("Résultat validé.");
     });
   });
 

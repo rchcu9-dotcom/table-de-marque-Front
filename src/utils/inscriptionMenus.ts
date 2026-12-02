@@ -32,8 +32,22 @@ export function isTournamentBuilt(etape: EditionEtape | null): boolean {
 }
 
 /**
- * Filtre les items "tournamentContent" (tabsConfig/menuConfig) selon l'étape.
- * Tant que le tournoi n'est pas construit, ces items sont masqués — sans exception de rôle.
+ * Le site public bascule à la publication du planning, pas à la clôture
+ * (docs/specs/cloture-2-checklist-publication-planning.md §5) : onglets
+ * publics et sélecteur d'équipe. `isTournamentBuilt` reste la règle des menus
+ * par rôle (Admin, Table de marque).
+ */
+export function isPlanningPublie(
+  etape: EditionEtape | null,
+  affichagePlanningPublic: boolean,
+): boolean {
+  return etape === 'TOURNOI_DEMARRE' || (etape === 'CLOTUREE' && affichagePlanningPublic);
+}
+
+/**
+ * Filtre les items "tournamentContent" (tabsConfig/menuConfig) selon l'étape
+ * et la publication du planning (`isPlanningPublie`).
+ * Tant que le planning n'est pas publié, ces items sont masqués — sans exception de rôle.
  *
  * Une exception « planning pour l'ORGANISATEUR » a existé ici (accès rapide aux paramètres
  * sportifs avant que le planning existe) — retirée : elle contredisait la matrice rôle × étape
@@ -48,9 +62,10 @@ export function getTournamentTabItems(
   items: TabItem[],
   role: ProfilRole | null,
   etape: EditionEtape | null,
+  affichagePlanningPublic: boolean,
 ): TabItem[] {
-  const tournamentBuilt = isTournamentBuilt(etape);
-  return items.filter((tab) => !tab.tournamentContent || tournamentBuilt);
+  const publie = isPlanningPublie(etape, affichagePlanningPublic);
+  return items.filter((tab) => !tab.tournamentContent || publie);
 }
 
 /**
@@ -61,7 +76,7 @@ export function getTournamentTabItems(
  *
  * | Rôle                              | OUVERTES     | CLOTUREE   | DEMARRE |
  * |-----------------------------------|--------------|------------|---------|
- * | ORGANISATEUR                      | Inscription + Admin | idem | idem   |
+ * | ORGANISATEUR                      | Inscription + Admin | + Table | + Table |
  * | TABLE_DE_MARQUE                   | Inscription  | Table      | Table   |
  * | RESPONSABLE_EQUIPE (sans dossier) | Inscription  | rien       | rien    |
  * | RESPONSABLE_EQUIPE (avec dossier) | Inscription  | Inscription | rien   |
@@ -75,6 +90,11 @@ export function getTournamentTabItems(
  * unique déjà en place) — donc visible quelle que soit l'étape, contrairement aux
  * autres lignes de la matrice qui, elles, gardent un sens d'inscription réel.
  *
+ * ORGANISATEUR + Table : ajouté par `docs/specs/tdm-navigation-acces-operateur.md` (§2.1).
+ * L'item est en dernier et n'apparaît qu'une fois le tournoi construit
+ * (`isTournamentBuilt`, d'après l'étape de l'édition courante), puisque la
+ * table de marque lit les matchs de cette édition.
+ *
  * Profil + Déconnexion sont portés par le bouton global (AuthButton), pas ici.
  */
 export function getInscriptionMenuItems(
@@ -83,7 +103,9 @@ export function getInscriptionMenuItems(
   hasDossierAccess: boolean,
 ): TabItem[] {
   if (role === 'ORGANISATEUR') {
-    return [INSCRIPTION_ITEM, ADMIN_ITEM];
+    return isTournamentBuilt(etape)
+      ? [INSCRIPTION_ITEM, ADMIN_ITEM, TABLE_DE_MARQUE_ITEM]
+      : [INSCRIPTION_ITEM, ADMIN_ITEM];
   }
 
   if (role === 'TABLE_DE_MARQUE') {

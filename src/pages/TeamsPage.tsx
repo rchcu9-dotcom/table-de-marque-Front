@@ -1,10 +1,10 @@
 ﻿import React from "react";
-import { useTeams } from "../hooks/useTeams";
+import { useEquipesTournoi } from "../hooks/useEquipesTournoi";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { ACCUEIL_CRUMB } from "../components/navigation/breadcrumbItems";
 
 export default function TeamsPage() {
-  const { data: teams, isLoading, isError } = useTeams();
+  const { data: teams, isLoading, isError } = useEquipesTournoi();
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">

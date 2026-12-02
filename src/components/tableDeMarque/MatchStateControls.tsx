@@ -10,6 +10,11 @@ type Props = {
   numMatch: number;
   etat: MatchLiveEtat;
   token: string;
+  /**
+   * Alerte éventuelle avant « Terminer le match » (ex. chrono arrêté avant 90 % du temps
+   * réglementaire) : si un message est renvoyé, une confirmation est demandée.
+   */
+  avantTerminer?: () => string | null;
 };
 
 type ActionButton = {
@@ -25,15 +30,17 @@ const ACTIONS: ActionButton[] = [
   { label: "Terminer le match", allowedEtats: ["EN_PAUSE"], className: "bg-red-700 hover:bg-red-600" },
 ];
 
-export default function MatchStateControls({ numMatch, etat, token }: Props) {
+export default function MatchStateControls({ numMatch, etat, token, avantTerminer }: Props) {
   const { mutate: annoncer, isPending: pendingAnnoncer } = useAnnoncerMatch(numMatch);
   const { mutate: demarrer, isPending: pendingDemarrer } = useDemarrerMatch(numMatch);
   const { mutate: pauser, isPending: pendingPauser } = usePauserMatch(numMatch);
   const { mutate: terminer, isPending: pendingTerminer } = useTerminerMatch(numMatch);
 
-  if (etat === "TERMINE") {
+  if (etat === "TERMINE" || etat === "VALIDE") {
     return (
-      <div className="text-slate-400 text-sm text-center py-2">Match terminé — aucune action possible.</div>
+      <div data-testid="etat-match-fin" className="text-slate-400 text-sm text-center py-2">
+        {etat === "TERMINE" ? "Match terminé : valide le résultat ci-dessous." : "Résultat validé."}
+      </div>
     );
   }
 
@@ -43,7 +50,13 @@ export default function MatchStateControls({ numMatch, etat, token }: Props) {
     if (label === "Lancer l'annonce") annoncer(token);
     else if (label === "Démarrer") demarrer(token);
     else if (label === "Pause") pauser(token);
-    else if (label === "Terminer le match") terminer(token);
+    else if (label === "Terminer le match") {
+      const alerte = avantTerminer?.() ?? null;
+      if (alerte && !window.confirm(`${alerte}
+
+Terminer le match quand même ?`)) return;
+      terminer(token);
+    }
   };
 
   return (

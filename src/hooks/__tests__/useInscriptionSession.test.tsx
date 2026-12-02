@@ -3,7 +3,11 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { useInscriptionSession, DERNIERE_ETAPE_STORAGE_KEY } from "../useInscriptionSession";
+import {
+  useInscriptionSession,
+  DERNIERE_ETAPE_STORAGE_KEY,
+  PLANNING_PUBLIE_STORAGE_KEY,
+} from "../useInscriptionSession";
 import type { StatutInscription } from "../../api/types/inscription.types";
 
 const mockFetchEditionCourante = vi.fn();
@@ -178,5 +182,60 @@ describe("useInscriptionSession — étape de l'accueil", () => {
 
     expect(result.current.etapeAccueil).toBeNull();
     expect(result.current.etapeAccueilEnAttente).toBe(true);
+  });
+});
+
+// Spec cloture-2 §5 et C13 : le site public bascule à la publication du planning.
+describe("useInscriptionSession — planning publié", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it.each([
+    ["CLOTUREE", false, false],
+    ["CLOTUREE", true, true],
+    ["TOURNOI_DEMARRE", false, true],
+    ["INSCRIPTIONS_OUVERTES", true, false],
+  ] as const)("%s, affichagePlanningPublic = %s → planningPublie = %s", async (etape, affichage, attendu) => {
+    mockFetchEditionCourante.mockResolvedValue({ id: 1, etape, affichagePlanningPublic: affichage });
+
+    const { result } = renderSession();
+
+    await waitFor(() => expect(result.current.etape).toBe(etape));
+    expect(result.current.planningPublie).toBe(attendu);
+    expect(result.current.planningPublieAccueil).toBe(attendu);
+    expect(localStorage.getItem(PLANNING_PUBLIE_STORAGE_KEY)).toBe(String(attendu));
+  });
+
+  it("visite suivante : l'accueil part de la dernière publication connue, sans attendre", () => {
+    localStorage.setItem(DERNIERE_ETAPE_STORAGE_KEY, "CLOTUREE");
+    localStorage.setItem(PLANNING_PUBLIE_STORAGE_KEY, "true");
+    mockFetchEditionCourante.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderSession();
+
+    expect(result.current.planningPublieAccueil).toBe(true);
+    // Rien n'est autorisé sur une valeur mémorisée.
+    expect(result.current.planningPublie).toBe(false);
+  });
+
+  it("le serveur a le dernier mot (dépublication depuis la dernière visite)", async () => {
+    localStorage.setItem(DERNIERE_ETAPE_STORAGE_KEY, "CLOTUREE");
+    localStorage.setItem(PLANNING_PUBLIE_STORAGE_KEY, "true");
+    mockFetchEditionCourante.mockResolvedValue({ id: 1, etape: "CLOTUREE", affichagePlanningPublic: false });
+
+    const { result } = renderSession();
+
+    await waitFor(() => expect(result.current.etape).toBe("CLOTUREE"));
+    expect(result.current.planningPublieAccueil).toBe(false);
+    await waitFor(() => expect(localStorage.getItem(PLANNING_PUBLIE_STORAGE_KEY)).toBe("false"));
+  });
+
+  it("sans valeur mémorisée : non publié par défaut", () => {
+    mockFetchEditionCourante.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderSession();
+
+    expect(result.current.planningPublieAccueil).toBe(false);
   });
 });

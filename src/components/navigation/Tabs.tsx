@@ -11,9 +11,9 @@ type Props = {
 export default function Tabs({ variant }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { role, etape, hasDossierAccess } = useInscriptionSession();
+  const { role, etape, hasDossierAccess, edition } = useInscriptionSession();
   const items = [
-    ...getTournamentTabItems(tabsConfig, role, etape),
+    ...getTournamentTabItems(tabsConfig, role, etape, edition?.affichagePlanningPublic === true),
     ...getInscriptionMenuItems(role, etape, hasDossierAccess),
   ];
 
@@ -22,14 +22,19 @@ export default function Tabs({ variant }: Props) {
   return (
     <nav
       className={`flex items-center ${
-        variant === "bottom" ? "justify-around px-2 py-2" : "justify-start gap-1 px-3 py-2"
+        // Barre du bas : jusqu'à 9 onglets (organisateur, tournoi construit) pour 360 px.
+        // justify-between + overflow-x-auto : en cas de débordement, la liste repart
+        // du bord gauche et défile, au lieu d'être coupée des deux côtés (justify-around).
+        variant === "bottom"
+          ? "justify-between gap-1 overflow-x-auto px-2 py-2"
+          : "justify-start gap-1 px-3 py-2"
       }`}
     >
       {items.map((tab) => {
         const active = isActive(tab.path);
         const commonClasses =
           variant === "bottom"
-            ? "flex flex-col items-center justify-center rounded-md w-12 h-12 transition-colors"
+            ? "flex flex-col items-center justify-center rounded-md w-12 h-12 shrink-0 transition-colors"
             : "flex items-center justify-center rounded-md px-3 py-2 text-sm transition-colors";
         const activeClasses = "bg-slate-800 text-white border border-slate-700";
         const inactiveClasses = "text-slate-200 hover:bg-slate-800/60 border border-transparent";

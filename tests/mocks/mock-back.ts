@@ -1,4 +1,5 @@
 import http from "node:http";
+import type { SimulationResult, SuggestionCorrection } from "../../src/api/planning";
 
 type Match = {
   id: string;
@@ -17,11 +18,27 @@ type ServerHandle = {
 
 export type MockBackOptions = {
   /**
+   * Planning publié au départ (spec cloture-2) : `affichagePlanningPublic` de
+   * GET /inscription/edition/courante (anonyme compris). Par défaut : false.
+   * POST publier-planning / depublier-planning le font évoluer.
+   */
+  planningPublie?: boolean;
+  /**
+   * Lignes 2 à 5 de la check-list de clôture (GET /inscription/editions/1/cloture).
+   * Par défaut : faites, sauf avec `saison`, où les lignes 3 à 5 suivent la bascule simulée.
+   */
+  cloture?: Partial<Record<"FORMULE_POULES" | "SAISON_ARCHIVEE" | "EQUIPES_JOUEURS_SITE" | "PLANNING_CONFIRME", boolean>>;
+  /**
    * Etape de l'édition renvoyée par GET /inscription/edition/courante.
    * `undefined`/`null` reproduit le comportement "aucune édition connue"
    * (404), que le front interprète comme etape=null (cf. fetchEditionCourante).
    */
   editionEtape?: string | null;
+  /**
+   * Corps renvoyé par GET /equipes (spec accueil-equipes-selon-formule), une ligne
+   * par équipe et par poule comme le vrai back. Sans cette option : 404.
+   */
+  teams?: unknown[];
   /** Corps renvoyé par GET /presentation. Par défaut : tableau vide. */
   presentationGroupes?: unknown[];
   /**
@@ -56,7 +73,107 @@ export type MockBackOptions = {
   responsable?: boolean;
   /** Référentiel renvoyé par GET /inscription/equipes (modes responsable et organisateur). */
   equipes?: MockEquipeRef[];
+  /**
+   * Tirage des poules (mode organisateur, édition 1) : graphe de GET /format-graphe/1,
+   * candidates de GET /format-graphe/1/equipes-candidates et proposition renvoyée par
+   * POST /format-graphe/1/affectations/proposition. PUT /format-graphe/1/affectations
+   * et PUT /format-graphe/1/places/:id/equipe mettent le graphe à jour (409 si la
+   * formule est figée, comme le backend).
+   */
+  tirage?: MockTirage;
+  /**
+   * Garde-fou de saison et assistant « Préparer la nouvelle saison » (édition 1,
+   * spec planning-confirmation-garde-fou-changement-saison) : état en mémoire qui
+   * suit le cycle DUMP_OK → PURGEE → EQUIPES_SYNCHRONISEES → TERMINEE, avec les
+   * mêmes refus 409 structurés que le backend. Au départ, TA_MATCHS contient la
+   * saison 2026 (78 matchs hors plage) : POST /planning/1/confirmer répond 409.
+   */
+  saison?: boolean;
+  /**
+   * Simulation de planning (spec planning-violations-3, S14) : champs fusionnés
+   * dans la réponse de POST /planning/1/simuler (violations, violationsDetail,
+   * matchs…). Sans `saison`, la route est servie seule ; sans cette option, le
+   * comportement est inchangé.
+   */
+  simulation?: Partial<SimulationResult>;
+  /**
+   * Ajustements depuis l'écran (spec planning-violations-4, J15) :
+   * PATCH /planning/1/simulation/:id/(matchs/:num|activites/:creneauId/:ref)
+   * mémorise la simulation courante comme précédente et renvoie la courante
+   * fusionnée avec `apres` (le mock ne revérifie pas) ;
+   * POST …/annuler-ajustement restaure la précédente, ou répond 409. Un id
+   * inconnu répond 404. Appels journalisés dans `patches` et `posts`.
+   */
+  ajustement?: { apres: Partial<SimulationResult> };
+  /**
+   * Suggestions de correction (spec planning-violations-5, K14) :
+   * GET /planning/1/simulation/:id/violations/:violationId/suggestions renvoie
+   * la liste associée à l'id décodé, `[]` pour un id absent. « Appliquer » passe
+   * par les PATCH de l'option `ajustement`. Appels journalisés dans `gets`.
+   */
+  suggestions?: Record<string, SuggestionCorrection[]>;
+  /**
+   * Replacement des activités d'une équipe (spec planning-violations-5, K14) :
+   * POST /planning/1/simulation/:id/equipes/:ref/replacer-activites?jour=N.
+   * Appliqué : mémorise la simulation courante comme précédente (même
+   * `annuler-ajustement` que la feature 4) et renvoie la courante fusionnée
+   * avec `apres`. Non appliqué : simulation inchangée. Journalisé dans `posts`.
+   */
+  replacement?:
+    | { applique: true; apres: Partial<SimulationResult>; message: string }
+    | { applique: false; message: string };
+  /**
+   * Grille de créneaux d'activité (spec planning-generation-grille-creneaux-activite,
+   * édition 1) : jours, catalogue et créneaux servis par les GET /parametres-sportifs/1/*,
+   * et routes POST …/creneaux-activite/grille(/apercu) avec le même calcul que le
+   * backend (G1), les avertissements G5, le mode « remplacer » (LIBRE seulement)
+   * et le verrou de formule figée (409).
+   */
+  grille?: MockGrille;
 };
+
+export type MockGrille = {
+  jours: Array<{ id: number; editionId: number; numeroJour: number; date: string; heureDebut: string; heureFin: string; typeJournee: string }>;
+  activites: Array<{ id: number; editionId: number; label: string; dureeParEquipeMin: number; capaciteParallele: number }>;
+  creneaux: Array<{
+    id: number;
+    editionId: number;
+    activiteId: number;
+    date: string;
+    heureDebut: string;
+    dureeMin: number;
+    equipeId: number | null;
+    equipeLabel: string | null;
+    statut: "LIBRE" | "CONFIRME";
+  }>;
+};
+
+export type MockTirage = {
+  graphe: MockGraphe;
+  candidates: Array<{ equipeRefId: number; nom: string; [cle: string]: unknown }>;
+  proposition?: unknown;
+  /**
+   * Jours de l'édition servis par GET /parametres-sportifs/1/jours (si l'option
+   * `grille` est absente), pour le panneau « Jours des phases » du constructeur
+   * (spec planning-phase-sur-plusieurs-jours). Les routes POST, PATCH et DELETE
+   * /format-graphe/1/phases/:id/jours… tiennent `graphe.phases[].joursIds` et
+   * `jours` à jour (409 si la formule est figée).
+   */
+  jours?: Array<{ id: number; editionId: number; numeroJour: number; date: string; heureDebut: string; heureFin: string; typeJournee: string }>;
+};
+
+type MockPhaseJour = { editionJourId: number; nbTours: number | null };
+type MockPhase = { id: number; joursIds?: number[]; jours?: MockPhaseJour[]; [cle: string]: unknown };
+
+type MockPlace = {
+  id: number;
+  origine: string;
+  equipeRefId?: number | null;
+  equipeLibelle?: string | null;
+  equipeNom?: string | null;
+  [cle: string]: unknown;
+};
+type MockGraphe = { groupes: Array<{ places: MockPlace[]; [cle: string]: unknown }>; [cle: string]: unknown };
 
 export type MockEquipeRef = {
   id: number;
@@ -102,12 +219,20 @@ export type MockBackHandle = ServerHandle & {
   posts: Array<{ url: string; authorization: string | undefined }>;
   /** Journal des appels PATCH reçus (chemin + corps JSON). */
   patches: Array<{ url: string; body: unknown }>;
+  /** Journal des GET de suggestions de correction (chemin complet). */
+  gets: Array<{ url: string }>;
   /** Journal des appels PUT reçus (chemin + corps JSON + statut renvoyé). */
   puts: Array<{ url: string; body: unknown; status: number }>;
   getCandidatures: () => MockCandidature[];
   /** Corps JSON des POST du mode responsable, dans l'ordre (chemin + corps + statut renvoyé). */
   postBodies: Array<{ url: string; body: unknown; status: number }>;
   getEquipes: () => MockEquipeRef[];
+  /** Drapeau affichagePlanningPublic de l'édition simulée (spec cloture-2). */
+  getPlanningPublie: () => boolean;
+  /** Statut de la bascule de saison simulée (null : aucune). */
+  getStatutBascule: () => string | null;
+  /** Créneaux d'activité de l'option `grille` (état courant). */
+  getCreneaux: () => MockGrille["creneaux"];
 };
 
 function lireCorps(req: http.IncomingMessage): Promise<unknown> {
@@ -132,7 +257,10 @@ const ETAPES_PARAMETRES_INSCRIPTION_MODIFIABLES = ["CREEE", "CREATION_NOUVEAU_TO
 const ETAPES_FORMULE_SPORTIVE_MODIFIABLE = ["CREEE", "CREATION_NOUVEAU_TOURNOI", "INSCRIPTIONS_OUVERTES", "CLOTUREE"];
 const MESSAGE_INSCRIPTION_FIGEE =
   "Les paramètres d'inscription ne sont plus modifiables une fois les inscriptions ouvertes. Revenez en Préparation depuis l'accueil admin pour les changer.";
-const MESSAGE_FORMULE_FIGEE = "La formule sportive n'est plus modifiable une fois le tournoi lancé.";
+const MESSAGE_FORMULE_FIGEE =
+  "La formule sportive n'est plus modifiable une fois le planning publié ou le tournoi lancé.";
+const MESSAGE_PLANNING_PUBLIE = "Dépubliez d'abord le planning.";
+const MESSAGE_PLANNING_NON_PUBLIE = "Publiez d'abord le planning.";
 const MESSAGE_RETOUR_AVEC_CANDIDATURES =
   "Des équipes ont déjà candidaté sur ces paramètres : ils ne peuvent plus être modifiés.";
 
@@ -161,8 +289,16 @@ export async function startMockBack(
   options: MockBackOptions = {},
 ): Promise<MockBackHandle> {
   let editionEtape = options.editionEtape ?? null;
+  let planningPublie = options.planningPublie ?? false;
+  // Miroir de formuleSportiveModifiable(etape, affichagePlanningPublic) (G3).
+  const formuleModifiableCourante = () => formuleModifiable();
+  const formuleModifiable = () =>
+    !!editionEtape &&
+    ETAPES_FORMULE_SPORTIVE_MODIFIABLE.includes(editionEtape) &&
+    !(editionEtape === "CLOTUREE" && planningPublie);
   const posts: MockBackHandle["posts"] = [];
   const patches: MockBackHandle["patches"] = [];
+  const gets: MockBackHandle["gets"] = [];
   const puts: MockBackHandle["puts"] = [];
   let parametresSportifs: Record<string, unknown> = {
     editionId: 1,
@@ -178,11 +314,157 @@ export async function startMockBack(
     formatPhaseFinale: null,
     reglesTieBreak: null,
     nbPlacesMax: 16,
+    surfacageTousLesNMatchs: null,
+    surfacageAvantFinale: false,
+    delaiClotureClassementMin: null,
   };
   const candidatures = (options.candidatures ?? []).map((c) => ({ ...c }));
   const postBodies: MockBackHandle["postBodies"] = [];
   const equipes: MockEquipeRef[] = (options.equipes ?? []).map((e) => ({ ...e }));
   let maCandidature: Record<string, unknown> | null = null;
+  const tirage = options.tirage ? structuredClone(options.tirage) : null;
+  const grille = options.grille ? structuredClone(options.grille) : null;
+  const saisonEtat: { bascule: any; matchs2026: number; matchs2027: number; taEquipes: number } = {
+    bascule: null,
+    matchs2026: 78,
+    matchs2027: 0,
+    taEquipes: 16,
+  };
+  /** Simulation servie en dernier, et celle d'avant le dernier ajustement (J15). */
+  let simulationCourante: SimulationResult | null = null;
+  let simulationPrecedente: SimulationResult | null = null;
+  /**
+   * Réponse de POST /planning/1/simuler, avec `options.simulation` fusionné
+   * (S14). Devient la simulation courante ; l'état annulable est effacé.
+   */
+  let nbSimulations = 0;
+  const simulationMock = (): SimulationResult => {
+    nbSimulations += 1;
+    const brute = simulationMockBrute();
+    // Comme le back (randomUUID), chaque simulation a un nouvel id ; la
+    // première garde l'id fourni, pour que les specs puissent le viser.
+    simulationCourante = nbSimulations === 1 ? brute : { ...brute, id: `${brute.id}-${nbSimulations}` };
+    simulationPrecedente = null;
+    return simulationCourante;
+  };
+  const simulationMockBrute = (): SimulationResult => {
+    const synchronisees = saisonEtat.taEquipes === 12;
+    return {
+      id: "sim-2027",
+      editionId: 1,
+      generatedAt: "2026-11-22T10:07:00.000Z",
+      score: { penalty: 0, slack: 0 },
+      violations: [],
+      equipes: Array.from({ length: 12 }, (_, i) => ({
+        ref: synchronisees ? `real:${i + 1}` : `ref:${i + 1}`,
+        nom: `Équipe 2027 n°${i + 1}`,
+        fictive: false,
+        equipeId: synchronisees ? i + 1 : null,
+      })),
+      matches: [],
+      activites: [],
+      mode: { parametresParDefautUtilises: [], effectifComplete: true, nbNonSynchronisees: synchronisees ? 0 : 12 },
+      surfacages: [],
+      ...structuredClone(options.simulation ?? {}),
+    };
+  };
+  /** Réponse de GET /inscription/editions/1/cloture (miroir de evaluerCloture, spec cloture-2). */
+  const etatCloture = () => {
+    const rang = ["DUMP_OK", "PURGEE", "EQUIPES_SYNCHRONISEES", "TERMINEE"].indexOf(
+      saisonEtat.bascule?.statut ?? "",
+    );
+    const parDefaut = (seuil: number) => (options.saison ? rang >= seuil : true);
+    const faites = {
+      FORMULE_POULES: options.cloture?.FORMULE_POULES ?? true,
+      SAISON_ARCHIVEE: options.cloture?.SAISON_ARCHIVEE ?? parDefaut(1),
+      EQUIPES_JOUEURS_SITE: options.cloture?.EQUIPES_JOUEURS_SITE ?? parDefaut(2),
+      PLANNING_CONFIRME: options.cloture?.PLANNING_CONFIRME ?? parDefaut(3),
+    };
+    const libelles: Record<string, string> = {
+      FORMULE_POULES: "Formule sportive et poules",
+      SAISON_ARCHIVEE: "Saison précédente archivée",
+      EQUIPES_JOUEURS_SITE: "Équipes et joueurs du site",
+      PLANNING_CONFIRME: "Planning confirmé",
+    };
+    const manquantes = Object.entries(faites)
+      .filter(([, fait]) => !fait)
+      .map(([cle]) => cle);
+    const cloturee = editionEtape === "CLOTUREE";
+    const publiable = cloturee && manquantes.length === 0;
+    const statuts = candidatures.map((c) => c.statut);
+    const retenues = statuts.filter((st) => ["VALIDEE", "DOSSIER_EN_COURS", "DOSSIER_COMPLET"].includes(st)).length;
+    const ligne = (cle: string, fait: boolean, details: Record<string, unknown> = {}, motifBlocage: string | null = null) => ({
+      cle,
+      fait,
+      avertissement: false,
+      details,
+      motifBlocage,
+    });
+    return {
+      editionId: 1,
+      etape: editionEtape,
+      affichagePlanningPublic: planningPublie,
+      publiable,
+      manquantes,
+      lignes: [
+        ligne("EQUIPES_INSCRITES", true, {
+          retenues,
+          nbPlacesMax: 16,
+          dossiersComplets: statuts.filter((st) => st === "DOSSIER_COMPLET").length,
+          paiementsAttendus: statuts.filter((st) => st === "PAIEMENT_ATTENDU").length,
+        }),
+        ligne("FORMULE_POULES", faites.FORMULE_POULES, {
+          parametresSportifsRemplis: true,
+          avecGraphe: true,
+          places: 12,
+          affectees: 12,
+          fictives: 0,
+        }),
+        ligne("SAISON_ARCHIVEE", faites.SAISON_ARCHIVEE),
+        ligne("EQUIPES_JOUEURS_SITE", faites.EQUIPES_JOUEURS_SITE, {
+          nbEquipes: 12,
+          nbJoueurs: 180,
+          synchroLe: "2026-11-22T10:05:00.000Z",
+        }),
+        ligne("PLANNING_CONFIRME", faites.PLANNING_CONFIRME, {
+          nbMatchs: 30,
+          confirmeLe: "2026-11-22T10:08:00.000Z",
+          forcageEquipesFictives: false,
+          du: "2027-05-15",
+          au: "2027-05-17",
+        }),
+        ligne(
+          "PLANNING_PUBLIE",
+          planningPublie,
+          {},
+          planningPublie || publiable
+            ? null
+            : !cloturee
+              ? "Les inscriptions ne sont pas clôturées."
+              : `À faire d'abord : ${manquantes.map((k) => libelles[k]).join(", ")}.`,
+        ),
+      ],
+    };
+  };
+  const nomCandidate = (id: number) => tirage?.candidates.find((c) => c.equipeRefId === id)?.nom ?? null;
+  const placesGraphe = () => tirage?.graphe.groupes.flatMap((g) => g.places) ?? [];
+  function affecterPlace(place: MockPlace, corps: { equipeRefId?: number | null; equipeLibelle?: string | null }) {
+    place.equipeRefId = corps.equipeRefId ?? null;
+    place.equipeLibelle = corps.equipeRefId != null ? null : (corps.equipeLibelle?.trim() || null);
+    place.equipeNom = place.equipeRefId != null ? nomCandidate(place.equipeRefId) : place.equipeLibelle;
+  }
+  function candidatesAJour() {
+    const placeParRef = new Map(
+      placesGraphe()
+        .filter((p) => p.equipeRefId != null)
+        .map((p) => [p.equipeRefId as number, p.id]),
+    );
+    return (tirage?.candidates ?? []).map((c) => ({
+      ...c,
+      placeId: placeParRef.get(c.equipeRefId) ?? null,
+      retenue: Boolean(c.retenue) || placeParRef.has(c.equipeRefId),
+    }));
+  }
   const dossiers = structuredClone(options.dossiers ?? {});
   const presentationGroupes = options.presentationGroupes ?? [];
   const matches: Match[] = [
@@ -208,6 +490,13 @@ export async function startMockBack(
     if (req.method === "OPTIONS") {
       res.writeHead(204);
       res.end();
+      return;
+    }
+
+    if (options.teams && req.url === "/equipes" && req.method === "GET") {
+      res.setHeader("Content-Type", "application/json");
+      res.writeHead(200);
+      res.end(JSON.stringify(options.teams));
       return;
     }
 
@@ -285,8 +574,9 @@ export async function startMockBack(
                 affichagePlanningPublic: false,
                 anneesAge: [2015, 2016],
                 ...options.edition,
+                affichagePlanningPublic: planningPublie,
               }
-            : { id: 1, ...options.edition, etape: editionEtape },
+            : { id: 1, ...options.edition, etape: editionEtape, affichagePlanningPublic: planningPublie },
         ),
       );
       return;
@@ -546,6 +836,373 @@ export async function startMockBack(
         return;
       }
 
+      // ─── Simulation mockée sans garde-fou de saison (S14) ───────────────────
+      if (
+        options.simulation &&
+        !options.saison &&
+        req.url?.split("?")[0] === "/planning/1/simuler" &&
+        req.method === "POST"
+      ) {
+        res.writeHead(201);
+        res.end(JSON.stringify(simulationMock()));
+        return;
+      }
+
+      // ─── Suggestions de correction et replacement (planning-violations-5, K14) ──
+      if (
+        (options.suggestions || options.replacement) &&
+        req.url?.startsWith("/planning/1/simulation/")
+      ) {
+        const chemin = req.url.split("?")[0];
+        const repondre = (status: number, body: unknown) => {
+          res.writeHead(status);
+          res.end(JSON.stringify(body));
+        };
+        const introuvable = () =>
+          repondre(404, {
+            statusCode: 404,
+            message: "Simulation introuvable ou remplacée par une simulation plus récente",
+          });
+
+        const suggestions = chemin.match(
+          /^\/planning\/1\/simulation\/([^/]+)\/violations\/([^/]+)\/suggestions$/,
+        );
+        if (options.suggestions && suggestions && req.method === "GET") {
+          gets.push({ url: req.url });
+          if (!simulationCourante || simulationCourante.id !== decodeURIComponent(suggestions[1])) {
+            return introuvable();
+          }
+          return repondre(200, options.suggestions[decodeURIComponent(suggestions[2])] ?? []);
+        }
+
+        const replacer = chemin.match(
+          /^\/planning\/1\/simulation\/([^/]+)\/equipes\/([^/]+)\/replacer-activites$/,
+        );
+        if (options.replacement && replacer && req.method === "POST") {
+          posts.push({ url: req.url, authorization: req.headers.authorization });
+          if (!simulationCourante || simulationCourante.id !== decodeURIComponent(replacer[1])) {
+            return introuvable();
+          }
+          const r = options.replacement;
+          if (!r.applique) {
+            return repondre(200, { applique: false, message: r.message, simulation: simulationCourante });
+          }
+          simulationPrecedente = simulationCourante;
+          simulationCourante = { ...simulationCourante, ...structuredClone(r.apres) };
+          return repondre(200, { applique: true, message: r.message, simulation: simulationCourante });
+        }
+      }
+
+      // ─── Ajustements depuis l'écran et annulation (planning-violations-4, J15) ──
+      // L'annulation sert aussi au replacement (feature 5, K14).
+      if (
+        (options.ajustement || options.replacement) &&
+        req.url?.startsWith("/planning/1/simulation/")
+      ) {
+        const chemin = req.url.split("?")[0];
+        const repondre = (status: number, body: unknown) => {
+          res.writeHead(status);
+          res.end(JSON.stringify(body));
+        };
+        const patch = chemin.match(/^\/planning\/1\/simulation\/([^/]+)\/(?:matchs\/\d+|activites\/\d+\/[^/]+)$/);
+        if (options.ajustement && patch && req.method === "PATCH") {
+          patches.push({ url: req.url, body: await lireCorps(req) });
+          if (!simulationCourante || simulationCourante.id !== decodeURIComponent(patch[1])) {
+            return repondre(404, { statusCode: 404, message: "Simulation introuvable ou remplacée par une simulation plus récente" });
+          }
+          simulationPrecedente = simulationCourante;
+          simulationCourante = { ...simulationCourante, ...structuredClone(options.ajustement.apres) };
+          return repondre(200, simulationCourante);
+        }
+        const annuler = chemin.match(/^\/planning\/1\/simulation\/([^/]+)\/annuler-ajustement$/);
+        if (annuler && req.method === "POST") {
+          posts.push({ url: chemin, authorization: req.headers.authorization });
+          if (!simulationCourante || simulationCourante.id !== decodeURIComponent(annuler[1])) {
+            return repondre(404, { statusCode: 404, message: "Simulation introuvable ou remplacée par une simulation plus récente" });
+          }
+          if (!simulationPrecedente) {
+            return repondre(409, { statusCode: 409, message: "Aucun ajustement à annuler" });
+          }
+          simulationCourante = simulationPrecedente;
+          simulationPrecedente = null;
+          return repondre(200, simulationCourante);
+        }
+      }
+
+      // ─── Garde-fou de saison / bascule TA_* (édition 1) ─────────────────────
+      if (options.saison && req.url?.startsWith("/planning/1/")) {
+        const repondreSaison = (status: number, body: unknown) => {
+          res.writeHead(status);
+          res.end(JSON.stringify(body));
+        };
+        const refus = (code: string, message: string, details: Record<string, unknown> = {}) =>
+          repondreSaison(409, { statusCode: 409, code, message, details, lienAssistant: "/admin/nouvelle-saison" });
+        const url = req.url.split("?")[0];
+        const proprietaire = saisonEtat.bascule && saisonEtat.bascule.statut !== "DUMP_OK" ? 1 : null;
+        const horsPlage = saisonEtat.matchs2026;
+        const refusCourant =
+          saisonEtat.bascule?.statut === "PURGEE"
+            ? null
+            : horsPlage > 0
+              ? {
+                  code: "SAISON_TA_MATCHS_HORS_SAISON",
+                  message: `TA_MATCHS contient ${horsPlage} match(s) d'une autre saison (du 2026-05-23 08:00:00 au 2026-05-25 17:00:00). Confirmer maintenant mélangerait les deux saisons sur le site : lancez d'abord « Préparer la nouvelle saison ».`,
+                  details: { nbMatchsHorsSaison: horsPlage },
+                }
+              : null;
+        const etat = () => ({
+          editionId: 1,
+          plage: { debut: "2027-05-14 00:00:00", finExclue: "2027-05-17 00:00:00" },
+          editionProprietaireId: saisonEtat.bascule?.statut === "TERMINEE" ? 1 : proprietaire,
+          statsMatchs: { total: saisonEtat.matchs2026 + saisonEtat.matchs2027, horsPlage, premiere: null, derniere: null },
+          confirmationAutorisee: !refusCourant && saisonEtat.bascule?.statut !== "PURGEE",
+          refus: refusCourant,
+          etapeEdition: editionEtape,
+          editionActiveId: 1,
+          basculeEnCours:
+            saisonEtat.bascule && !["TERMINEE", "ABANDONNEE"].includes(saisonEtat.bascule.statut) ? saisonEtat.bascule : null,
+          basculePossible: editionEtape === "CLOTUREE" || !!saisonEtat.bascule,
+          basculeImpossibleRaison:
+            editionEtape === "CLOTUREE" ? null : `La bascule de saison se fait à l'étape CLOTUREE ; étape actuelle : ${editionEtape}.`,
+          compteurs: {
+            TA_MATCHS: saisonEtat.matchs2026 + saisonEtat.matchs2027,
+            ta_equipes: saisonEtat.taEquipes,
+            ta_classement: saisonEtat.matchs2026 ? 16 : 0,
+            ta_joueurs: saisonEtat.matchs2026 ? 240 : 0,
+            ta_configuration: 1,
+            planning_match_slots: saisonEtat.matchs2026 ? 20 : 0,
+            match_live: 0,
+            match_but: 0,
+            match_penalite: 0,
+            match_preparation: 0,
+          },
+        });
+        const basculeUrl = url.match(/^\/planning\/1\/saison\/bascules\/(\d+)\/([a-z-]+)$/);
+        if (url === "/planning/1/saison/etat" && req.method === "GET") return repondreSaison(200, etat());
+        if (url === "/planning/1/saison/bascules" && req.method === "GET") {
+          return repondreSaison(200, saisonEtat.bascule ? [saisonEtat.bascule] : []);
+        }
+        if (url === "/planning/1/saison/bascules" && req.method === "POST") {
+          posts.push({ url, authorization: req.headers.authorization });
+          if (editionEtape !== "CLOTUREE" && !saisonEtat.bascule) {
+            return refus("BASCULE_ETAPE_INVALIDE", "La bascule de saison se fait quand les inscriptions sont clôturées.");
+          }
+          saisonEtat.bascule = {
+            id: 1,
+            editionId: 1,
+            editionSortanteId: null,
+            statut: "DUMP_OK",
+            auteurEmail: "orga@rchc.fr",
+            dump: { nomFichier: "dump-ta-2026-bascule.json", tailleOctets: 204800, sha256: "ab".repeat(32) },
+            volumesPurges: null,
+            volumesEquipes: null,
+            nbSlotsResolus: null,
+            nbMatchsCrees: null,
+            confirmationId: null,
+            dumpAt: "2026-11-22T10:00:00.000Z",
+            purgeAt: null,
+            synchroAt: null,
+            termineeAt: null,
+            abandonneeAt: null,
+          };
+          return repondreSaison(201, saisonEtat.bascule);
+        }
+        if (basculeUrl && saisonEtat.bascule) {
+          const [, , action] = basculeUrl;
+          const b = saisonEtat.bascule;
+          if (action === "dump" && req.method === "GET") {
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Content-Disposition": `attachment; filename="${b.dump.nomFichier}"`,
+              "Access-Control-Expose-Headers": "Content-Disposition",
+              "Cache-Control": "private, no-store",
+            });
+            res.end(JSON.stringify({ formatVersion: 1, payload: { TA_MATCHS: [], ta_equipes: [], ta_classement: [], ta_joueurs: [], ta_configuration: [] } }));
+            return;
+          }
+          const body = req.method === "POST" ? ((await lireCorps(req)) as Record<string, unknown> | undefined) : undefined;
+          postBodies.push({ url, body, status: 201 });
+          if (action === "purge") {
+            if (body?.confirmation !== "PURGER") return repondreSaison(400, { message: ["Saisissez « PURGER » pour confirmer la purge"] });
+            if (b.statut !== "DUMP_OK") return refus("BASCULE_ETAPE_HORS_ORDRE", "Étape impossible.");
+            b.statut = "PURGEE";
+            b.purgeAt = "2026-11-22T10:05:00.000Z";
+            b.volumesPurges = { TA_MATCHS: saisonEtat.matchs2026, ta_classement: 16, ta_joueurs: 240, planning_match_slots: 20 };
+            saisonEtat.matchs2026 = 0;
+            return repondreSaison(201, b);
+          }
+          if (action === "synchroniser-equipes") {
+            if (!["PURGEE", "EQUIPES_SYNCHRONISEES"].includes(b.statut)) return refus("BASCULE_ETAPE_HORS_ORDRE", "Étape impossible.");
+            b.statut = "EQUIPES_SYNCHRONISEES";
+            b.synchroAt = "2026-11-22T10:06:00.000Z";
+            b.volumesEquipes = {
+              creees: 6,
+              liees: 6,
+              misesAJour: 0,
+              supprimees: 10,
+              equipes: Array.from({ length: 12 }, (_, i) => ({
+                cle: `ref:${i + 1}`,
+                taEquipeId: i + 1,
+                nom: `Équipe 2027 n°${i + 1}`,
+                action: i < 6 ? "LIEE" : "CREEE",
+              })),
+              // Joueurs des dossiers (spec cloture-1, J9).
+              joueurs: { crees: 180, misAJour: 0, supprimes: 0, conservesAvecPerformances: 0, postesInconnus: 0, total: 180 },
+            };
+            b.nbSlotsResolus = 0;
+            saisonEtat.taEquipes = 12;
+            return repondreSaison(201, b);
+          }
+          if (action === "abandonner") {
+            if (b.statut !== "DUMP_OK") return refus("BASCULE_ETAPE_HORS_ORDRE", "Abandon impossible après la purge.");
+            b.statut = "ABANDONNEE";
+            b.abandonneeAt = "2026-11-22T10:01:00.000Z";
+            return repondreSaison(201, b);
+          }
+        }
+        if (url === "/planning/1/simuler" && req.method === "POST") {
+          return repondreSaison(201, simulationMock());
+        }
+        if (url === "/planning/1/confirmer" && req.method === "POST") {
+          posts.push({ url, authorization: req.headers.authorization });
+          if (editionEtape === "CLOTUREE" && planningPublie) {
+            return refus("PLANNING_PUBLIE", MESSAGE_PLANNING_PUBLIE);
+          }
+          if (refusCourant) return refus(refusCourant.code, refusCourant.message, refusCourant.details);
+          if (saisonEtat.bascule?.statut === "PURGEE") {
+            return refus("BASCULE_EQUIPES_NON_SYNCHRONISEES", "Synchronisez les équipes avant de confirmer le planning.");
+          }
+          saisonEtat.matchs2027 = 30;
+          if (saisonEtat.bascule?.statut === "EQUIPES_SYNCHRONISEES") {
+            saisonEtat.bascule.statut = "TERMINEE";
+            saisonEtat.bascule.termineeAt = "2026-11-22T10:08:00.000Z";
+            saisonEtat.bascule.nbMatchsCrees = 30;
+          }
+          return repondreSaison(201, { nbMatchsCrees: 30, nbActivitesCrees: 36 });
+        }
+      }
+
+      if (tirage?.jours && !grille && req.url === "/parametres-sportifs/1/jours" && req.method === "GET") {
+        res.writeHead(200);
+        res.end(JSON.stringify(tirage.jours));
+        return;
+      }
+
+      // ─── Tirage des poules (format-graphe, édition 1) ───────────────────────
+      if (tirage && req.url?.startsWith("/format-graphe/1")) {
+        const formuleModifiable = formuleModifiableCourante();
+        if (req.url === "/format-graphe/1" && req.method === "GET") {
+          res.writeHead(200);
+          res.end(JSON.stringify(tirage.graphe));
+          return;
+        }
+        if (req.url === "/format-graphe/1/equipes-candidates" && req.method === "GET") {
+          res.writeHead(200);
+          res.end(JSON.stringify(candidatesAJour()));
+          return;
+        }
+        if (req.url === "/format-graphe/1/affectations/proposition" && req.method === "POST") {
+          const body = await lireCorps(req);
+          postBodies.push({ url: req.url, body, status: 201 });
+          res.writeHead(201);
+          res.end(JSON.stringify(tirage.proposition ?? { graine: 1, affectations: [], repartitionRegionale: {}, tetesDeSerie: [], nonPlacees: [], avertissements: [] }));
+          return;
+        }
+        if (req.url === "/format-graphe/1/affectations" && req.method === "PUT") {
+          const body = (await lireCorps(req)) as {
+            affectations: Array<{ placeId: number; equipeRefId?: number; equipeLibelle?: string }>;
+          };
+          if (!formuleModifiable) {
+            puts.push({ url: req.url, body, status: 409 });
+            res.writeHead(409);
+            res.end(JSON.stringify({ message: MESSAGE_FORMULE_FIGEE }));
+            return;
+          }
+          const refs = body.affectations.map((a) => a.equipeRefId).filter((r) => r != null);
+          if (new Set(refs).size !== refs.length) {
+            puts.push({ url: req.url, body, status: 409 });
+            res.writeHead(409);
+            res.end(JSON.stringify({ message: "Une équipe est déjà placée dans une autre poule de l'édition" }));
+            return;
+          }
+          puts.push({ url: req.url, body, status: 200 });
+          for (const p of placesGraphe()) if (p.origine === "ALIAS") affecterPlace(p, {});
+          for (const a of body.affectations) {
+            const p = placesGraphe().find((x) => x.id === a.placeId);
+            if (p) affecterPlace(p, a);
+          }
+          res.writeHead(200);
+          res.end(JSON.stringify(tirage.graphe));
+          return;
+        }
+        // Jours d'une phase et tours par jour (spec planning-phase-sur-plusieurs-jours, P10).
+        const phaseJours = req.url.match(/^\/format-graphe\/1\/phases\/(\d+)\/jours(?:\/(\d+))?$/);
+        if (phaseJours && ["POST", "PATCH", "DELETE"].includes(req.method ?? "")) {
+          const body = req.method === "DELETE" ? undefined : ((await lireCorps(req)) as { editionJourId?: number; nbTours?: number | null });
+          const phases = (tirage.graphe.phases ?? []) as MockPhase[];
+          const phase = phases.find((p) => p.id === Number(phaseJours[1]));
+          const jourId = phaseJours[2] ? Number(phaseJours[2]) : body?.editionJourId;
+          const journaliser = (status: number) => {
+            if (req.method === "PATCH") patches.push({ url: req.url!, body });
+            else if (req.method === "POST") postBodies.push({ url: req.url!, body, status });
+          };
+          if (!formuleModifiable) {
+            journaliser(409);
+            res.writeHead(409);
+            res.end(JSON.stringify({ message: MESSAGE_FORMULE_FIGEE }));
+            return;
+          }
+          if (!phase || jourId == null || (req.method === "POST") === !!phaseJours[2]) {
+            journaliser(404);
+            res.writeHead(404);
+            res.end(JSON.stringify({ message: "Not found" }));
+            return;
+          }
+          phase.joursIds ??= [];
+          phase.jours ??= phase.joursIds.map((id) => ({ editionJourId: id, nbTours: null }));
+          const existante = phase.jours.find((j) => j.editionJourId === jourId);
+          if (req.method === "POST") {
+            if (existante) {
+              if (body?.nbTours !== undefined) existante.nbTours = body.nbTours;
+            } else {
+              phase.jours.push({ editionJourId: jourId, nbTours: body?.nbTours ?? null });
+              phase.joursIds.push(jourId);
+            }
+          } else if (req.method === "PATCH") {
+            if (!existante) {
+              journaliser(404);
+              res.writeHead(404);
+              res.end(JSON.stringify({ message: `Le jour ${jourId} n'est pas associé à la phase ${phase.id}` }));
+              return;
+            }
+            existante.nbTours = body?.nbTours ?? null;
+          } else {
+            phase.jours = phase.jours.filter((j) => j.editionJourId !== jourId);
+            phase.joursIds = phase.joursIds.filter((id) => id !== jourId);
+          }
+          journaliser(req.method === "POST" ? 201 : 200);
+          res.writeHead(req.method === "POST" ? 201 : 200);
+          res.end();
+          return;
+        }
+        const unitaire = req.url.match(/^\/format-graphe\/1\/places\/(\d+)\/equipe$/);
+        if (unitaire && req.method === "PUT") {
+          const body = (await lireCorps(req)) as { equipeRefId?: number; equipeLibelle?: string };
+          const status = formuleModifiable ? 200 : 409;
+          puts.push({ url: req.url, body, status });
+          const p = placesGraphe().find((x) => x.id === Number(unitaire[1]));
+          if (status === 409 || !p) {
+            res.writeHead(status === 409 ? 409 : 404);
+            res.end(JSON.stringify({ message: status === 409 ? MESSAGE_FORMULE_FIGEE : "Place introuvable" }));
+            return;
+          }
+          affecterPlace(p, body);
+          res.writeHead(200);
+          res.end(JSON.stringify(p));
+          return;
+        }
+      }
+
       if (req.url === "/inscription/edition/en-preparation" && req.method === "GET") {
         res.writeHead(404);
         res.end(JSON.stringify({ message: "Not found" }));
@@ -561,7 +1218,7 @@ export async function startMockBack(
       // Formule sportive modifiable jusqu'au lancement du tournoi (409 ensuite).
       if (req.url === "/parametres-sportifs/1" && req.method === "PUT") {
         const body = (await lireCorps(req)) as Record<string, unknown>;
-        if (!editionEtape || !ETAPES_FORMULE_SPORTIVE_MODIFIABLE.includes(editionEtape)) {
+        if (!formuleModifiable()) {
           puts.push({ url: req.url, body, status: 409 });
           res.writeHead(409);
           res.end(JSON.stringify({ message: MESSAGE_FORMULE_FIGEE }));
@@ -572,6 +1229,111 @@ export async function startMockBack(
         res.writeHead(200);
         res.end(JSON.stringify(parametresSportifs));
         return;
+      }
+
+      // ─── Grille de créneaux d'activité (édition 1) ──────────────────────────
+      if (grille && req.url?.startsWith("/parametres-sportifs/1/")) {
+        const repondreGrille = (status: number, body: unknown) => {
+          res.writeHead(status);
+          res.end(JSON.stringify(body));
+        };
+        if (req.method === "GET" && req.url === "/parametres-sportifs/1/jours") return repondreGrille(200, grille.jours);
+        if (req.method === "GET" && req.url === "/parametres-sportifs/1/activites-catalogue") {
+          return repondreGrille(200, grille.activites);
+        }
+        if (req.method === "GET" && req.url === "/parametres-sportifs/1/creneaux-activite") {
+          return repondreGrille(200, grille.creneaux);
+        }
+        const routeGrille = req.url.match(/^\/parametres-sportifs\/1\/creneaux-activite\/grille(\/apercu)?$/);
+        if (routeGrille && req.method === "POST") {
+          const body = (await lireCorps(req)) as {
+            activiteId: number;
+            jourId: number;
+            heureDebut?: string;
+            nbCreneaux?: number;
+            plages?: Array<{ debut: string; nbCreneaux: number }>;
+            capacite?: number;
+            decalageMin?: number;
+            dureeMin?: number;
+            remplacerLibres?: boolean;
+          };
+          const ecriture = !routeGrille[1];
+          if (ecriture && !formuleModifiable()) {
+            postBodies.push({ url: req.url, body, status: 409 });
+            return repondreGrille(409, { message: MESSAGE_FORMULE_FIGEE });
+          }
+          const activite = grille.activites.find((a) => a.id === body.activiteId);
+          const jour = grille.jours.find((j) => j.id === body.jourId);
+          if (!activite || !jour) return repondreGrille(404, { message: "Activité ou jour introuvable" });
+          const capacite = body.capacite ?? activite.capaciteParallele;
+          const decalageMin = body.decalageMin ?? 0;
+          const dureeMin = body.dureeMin ?? activite.dureeParEquipeMin;
+          const plages = body.plages?.length
+            ? body.plages
+            : [{ debut: body.heureDebut ?? jour.heureDebut, nbCreneaux: body.nbCreneaux ?? 16 }];
+          const remplacer = body.remplacerLibres ?? false;
+          const date = jour.date.slice(0, 10);
+          const duJour = grille.creneaux.filter((c) => c.activiteId === activite.id && c.date.slice(0, 10) === date);
+          const libres = duJour.filter((c) => c.statut === "LIBRE");
+          const conserves = remplacer ? duJour.filter((c) => c.statut !== "LIBRE") : duJour;
+          const MIN = 60_000;
+          let index = 0;
+          const creneaux = plages.flatMap((pl, iPlage) =>
+            Array.from({ length: pl.nbCreneaux }, (_, i) => {
+              const groupe = Math.floor(i / capacite);
+              const place = i % capacite;
+              const d = new Date(pl.debut).getTime() + (groupe * dureeMin + place * decalageMin) * MIN;
+              const f = d + dureeMin * MIN;
+              return {
+                index: index++,
+                plage: iPlage,
+                groupe,
+                place,
+                debut: new Date(d).toISOString(),
+                fin: new Date(f).toISOString(),
+                horsJournee: d < new Date(jour.heureDebut).getTime() || f > new Date(jour.heureFin).getTime(),
+                chevauche: conserves
+                  .filter((c) => {
+                    const cd = new Date(c.heureDebut).getTime();
+                    return d < cd + c.dureeMin * MIN && cd < f;
+                  })
+                  .map((c) => c.id),
+              };
+            }),
+          );
+          const apercu = {
+            activiteId: activite.id,
+            jourId: jour.id,
+            date,
+            parametres: { capacite, decalageMin, dureeMin, plages },
+            creneaux,
+            nbHorsJournee: creneaux.filter((c) => c.horsJournee).length,
+            nbChevauchements: creneaux.filter((c) => c.chevauche.length > 0).length,
+            nbLibresRemplaces: remplacer ? libres.length : 0,
+            nbConfirmesConserves: duJour.length - libres.length,
+          };
+          if (!ecriture) return repondreGrille(200, apercu);
+          postBodies.push({ url: req.url, body, status: 201 });
+          const supprimes = remplacer ? libres.length : 0;
+          if (remplacer) {
+            const ids = new Set(libres.map((c) => c.id));
+            grille.creneaux = grille.creneaux.filter((c) => !ids.has(c.id));
+          }
+          let prochainId = Math.max(0, ...grille.creneaux.map((c) => c.id), ...libres.map((c) => c.id)) + 1;
+          const crees = creneaux.map((c) => ({
+            id: prochainId++,
+            editionId: 1,
+            activiteId: activite.id,
+            date: `${date}T00:00:00.000Z`,
+            heureDebut: c.debut,
+            dureeMin,
+            equipeId: null,
+            equipeLabel: null,
+            statut: "LIBRE" as const,
+          }));
+          grille.creneaux.push(...crees);
+          return repondreGrille(201, { ...apercu, supprimes, crees });
+        }
       }
 
       if (
@@ -594,6 +1356,51 @@ export async function startMockBack(
         }
         res.writeHead(200);
         res.end(JSON.stringify({ id: 1, etape: editionEtape, ...(body as object) }));
+        return;
+      }
+
+      // ─── Check-list de clôture et publication du planning (spec cloture-2) ──
+      if (req.url === "/inscription/editions/1/cloture" && req.method === "GET") {
+        res.writeHead(200);
+        res.end(JSON.stringify(etatCloture()));
+        return;
+      }
+      if (req.url === "/inscription/editions/1/publier-planning" && req.method === "POST") {
+        posts.push({ url: req.url, authorization: req.headers.authorization });
+        const etat = etatCloture();
+        if (!planningPublie && !etat.publiable) {
+          res.writeHead(409);
+          res.end(
+            JSON.stringify({
+              statusCode: 409,
+              code: "PUBLICATION_IMPOSSIBLE",
+              message: "Publication impossible : la check-list « Inscriptions clôturées » n'est pas terminée.",
+              details: { manquantes: etat.manquantes, etape: editionEtape },
+            }),
+          );
+          return;
+        }
+        planningPublie = true;
+        res.writeHead(201);
+        res.end(JSON.stringify(etatCloture()));
+        return;
+      }
+      if (req.url === "/inscription/editions/1/depublier-planning" && req.method === "POST") {
+        posts.push({ url: req.url, authorization: req.headers.authorization });
+        if (editionEtape !== "CLOTUREE") {
+          res.writeHead(409);
+          res.end(
+            JSON.stringify({
+              statusCode: 409,
+              code: "DEPUBLICATION_IMPOSSIBLE",
+              message: "Le planning ne peut être dépublié qu'à l'étape « Inscriptions clôturées ».",
+            }),
+          );
+          return;
+        }
+        planningPublie = false;
+        res.writeHead(201);
+        res.end(JSON.stringify(etatCloture()));
         return;
       }
 
@@ -636,6 +1443,17 @@ export async function startMockBack(
           );
           return;
         }
+        // G1 / G2 (spec cloture-2) : lancer exige un planning publié, rouvrir un planning dépublié.
+        if (editionEtape === "CLOTUREE" && cible === "TOURNOI_DEMARRE" && !planningPublie) {
+          res.writeHead(409);
+          res.end(JSON.stringify({ statusCode: 409, code: "PLANNING_NON_PUBLIE", message: MESSAGE_PLANNING_NON_PUBLIE }));
+          return;
+        }
+        if (editionEtape === "CLOTUREE" && cible === "INSCRIPTIONS_OUVERTES" && planningPublie) {
+          res.writeHead(409);
+          res.end(JSON.stringify({ message: MESSAGE_PLANNING_PUBLIE }));
+          return;
+        }
         editionEtape = cible;
         res.writeHead(201);
         res.end(JSON.stringify({ id: 1, etape: editionEtape }));
@@ -666,12 +1484,16 @@ export async function startMockBack(
   return {
     port,
     getEtape: () => editionEtape,
+    getPlanningPublie: () => planningPublie,
     posts,
     patches,
+    gets,
     puts,
     getCandidatures: () => candidatures,
     postBodies,
     getEquipes: () => equipes,
+    getStatutBascule: () => saisonEtat.bascule?.statut ?? null,
+    getCreneaux: () => grille?.creneaux ?? [],
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));

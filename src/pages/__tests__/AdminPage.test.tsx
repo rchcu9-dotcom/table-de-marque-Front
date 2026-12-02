@@ -155,20 +155,22 @@ describe("AdminPage — bloc Pilotage du tournoi", () => {
 });
 
 describe("AdminPage — section Outils", () => {
-  it("liste les outils dans l'ordre, tous actifs (jamais désactivés)", () => {
+  it("liste les outils dans l'ordre, tous actifs une fois le tournoi construit", () => {
     mockUseEditionEnPreparation.mockReturnValue({
       data: { id: 2, annee: 2027, etape: "CREATION_NOUVEAU_TOURNOI" },
     });
     renderPage();
 
     const liens = screen.getAllByRole("link").map((l) => l.textContent);
+    expect(screen.queryByTestId("outil-indisponible")).not.toBeInTheDocument();
     expect(liens).toEqual([
+      "Table de marque",
       "Paramètres d'inscription",
       "Paramètres sportifs",
       "Simulation de planning",
       "Présentation du tournoi",
       "Équipes du référentiel",
-    ].map((label, i) => (i === 0 ? `${label}Utile maintenant` : label)));
+    ].map((label, i) => (i === 1 ? `${label}Utile maintenant` : label)));
   });
 
   it.each([
@@ -262,5 +264,73 @@ describe("AdminPage — équipes désactivées (modération a posteriori)", () =
     await waitFor(() => {
       expect(mockActiverEquipe).toHaveBeenCalledWith(2, "fake-token");
     });
+  });
+});
+
+// docs/specs/tdm-navigation-acces-operateur.md §2.2 — tuile « Table de marque ».
+describe("AdminPage — tuile Table de marque", () => {
+  it.each(["CLOTUREE", "TOURNOI_DEMARRE"])("tournoi construit (%s) : lien vers /table-de-marque, en tête des outils", (etape) => {
+    givenEtape(etape);
+    renderPage();
+
+    const liens = screen.getAllByRole("link");
+    expect(liens[0]).toHaveTextContent("Table de marque");
+    expect(liens[0]).toHaveAttribute("href", "/table-de-marque");
+    expect(screen.queryByTestId("outil-indisponible")).not.toBeInTheDocument();
+  });
+
+  it.each(["CREEE", "CLOTUREE", "TOURNOI_DEMARRE"])(
+    "jamais « Utile maintenant » : un seul outil mis en avant par étape (%s)",
+    (etape) => {
+      givenEtape(etape);
+      renderPage();
+
+      expect(screen.getAllByText("Utile maintenant")).toHaveLength(1);
+      expect(screen.getByText("Table de marque").closest("a, div")).not.toHaveTextContent("Utile maintenant");
+    },
+  );
+
+  it.each(["INSCRIPTIONS_OUVERTES", "CREEE", "CREATION_NOUVEAU_TOURNOI"])(
+    "tournoi non construit (%s) : tuile grisée, non cliquable, avec le message",
+    (etape) => {
+      givenEtape(etape);
+      renderPage();
+
+      const tuile = screen.getByTestId("outil-indisponible");
+      expect(tuile).toHaveAttribute("aria-disabled", "true");
+      expect(tuile).toHaveClass("opacity-50", "cursor-not-allowed");
+      expect(tuile).toHaveTextContent("Table de marque");
+      expect(tuile).toHaveTextContent("Disponible quand le tournoi est construit");
+      expect(tuile.closest("a")).toBeNull();
+      expect(screen.queryByRole("link", { name: /Table de marque/ })).not.toBeInTheDocument();
+      // Les autres outils restent des liens.
+      expect(screen.getAllByRole("link")).toHaveLength(5);
+    },
+  );
+
+  it("étape inconnue (session sans édition) : tuile grisée", () => {
+    mockSession.etape = null;
+    mockSession.edition = null;
+    renderPage();
+
+    expect(screen.getByTestId("outil-indisponible")).toHaveTextContent("Table de marque");
+  });
+
+  it("suit l'édition ACTIVE : tournoi démarré + édition suivante en préparation → tuile active", () => {
+    givenEtape("TOURNOI_DEMARRE");
+    mockUseEditionEnPreparation.mockReturnValue({
+      data: { id: 2, annee: 2027, etape: "CREATION_NOUVEAU_TOURNOI" },
+    });
+    renderPage();
+
+    expect(screen.getByRole("link", { name: "Table de marque" })).toHaveAttribute("href", "/table-de-marque");
+  });
+
+  it("suit l'édition ACTIVE : inscriptions ouvertes, même si une édition pilotée est construite → grisée", () => {
+    givenEtape("INSCRIPTIONS_OUVERTES");
+    mockUseEditionEnPreparation.mockReturnValue({ data: { id: 2, annee: 2027, etape: "CLOTUREE" } });
+    renderPage();
+
+    expect(screen.getByTestId("outil-indisponible")).toBeInTheDocument();
   });
 });

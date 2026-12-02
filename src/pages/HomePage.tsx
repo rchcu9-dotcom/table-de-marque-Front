@@ -4,6 +4,7 @@ import type { Match } from "../api/match";
 import { useMatches } from "../hooks/useMatches";
 import type { ChallengeJ1MomentumEntry, ChallengeVitesseJ3Response } from "../api/challenge";
 import { useTeams } from "../hooks/useTeams";
+import { useEquipesTournoi } from "../hooks/useEquipesTournoi";
 import { useMeals } from "../hooks/useMeals";
 import { useChallengeJ1Momentum } from "../hooks/useChallengeJ1Momentum";
 import { useChallengeVitesseJ3 } from "../hooks/useChallengeVitesseJ3";
@@ -715,6 +716,7 @@ function InlineMatchCard({
 export default function HomePage() {
   const navigate = useNavigate();
   const { data: teams } = useTeams();
+  const { data: equipesTournoi } = useEquipesTournoi();
   const { data: partenairesData } = usePartenaires();
   const namingPartners = (partenairesData ?? []).filter((p) => p.type === "naming");
   const generalPartners = (partenairesData ?? []).filter((p) => p.type === "general");
@@ -1185,7 +1187,7 @@ const afterFocusSmallGlace = React.useMemo(
             {selectedTeam?.name && <span className="text-xs text-emerald-200">{"\u00C9quipe suivie :"} {selectedTeam.name}</span>}
           </div>
           <TeamGrid
-            teams={(teams ?? []).slice(0, 16)}
+            teams={equipesTournoi}
             onSelect={(team) => navigate(`/teams/${encodeURIComponent(team.id)}`)}
           />
         </section>

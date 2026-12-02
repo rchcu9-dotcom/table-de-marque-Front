@@ -1,0 +1,76 @@
+/*
+ * Écran opérateur de la table de marque (feature tdm-ecran-operateur-modes-et-fil-de-glace).
+ * Thème limité à cet écran : variables --tdm-* sous .tdm-ecran[data-theme].
+ * Le reste du site garde son fond sombre (global.css n'est pas modifié).
+ */
+
+.tdm-ecran {
+  container-type: inline-size;
+  min-width: 0;
+  background-color: var(--tdm-fond);
+  color: var(--tdm-texte);
+}
+
+.tdm-ecran[data-theme="sombre"] {
+  --tdm-fond: #020617;          /* slate-950 */
+  --tdm-surface: #1e293b;       /* slate-800 */
+  --tdm-surface-2: #0f172a;     /* slate-900 */
+  --tdm-bord: #334155;          /* slate-700 */
+  --tdm-texte: #f1f5f9;         /* slate-100 */
+  --tdm-attenue: #94a3b8;       /* slate-400 */
+  --tdm-accent: #38bdf8;        /* sky-400 */
+  --tdm-direct: #dc2626;        /* red-600 */
+  --tdm-direct-texte: #ffffff;
+  --tdm-hachure: rgba(148, 163, 184, 0.18);
+}
+
+.tdm-ecran[data-theme="clair"] {
+  --tdm-fond: #f8fafc;          /* slate-50 */
+  --tdm-surface: #ffffff;
+  --tdm-surface-2: #f1f5f9;     /* slate-100 */
+  --tdm-bord: #cbd5e1;          /* slate-300 */
+  --tdm-texte: #0f172a;         /* slate-900 */
+  --tdm-attenue: #475569;       /* slate-600 */
+  --tdm-accent: #0369a1;        /* sky-700 */
+  --tdm-direct: #b91c1c;        /* red-700 */
+  --tdm-direct-texte: #ffffff;
+  --tdm-hachure: rgba(71, 85, 105, 0.16);
+}
+
+/* Carte « Glace fermée » du fil : hachures. */
+.tdm-hachures {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--tdm-hachure) 0 8px,
+    transparent 8px 16px
+  );
+}
+
+/*
+ * Composants hérités (ButForm, PenaliteForm, listes…) écrits en classes slate
+ * sombres : en thème clair, on les pose sur une surface sombre lisible plutôt
+ * que de les réécrire (la feature 3 refond la saisie).
+ */
+/* ChronoDisplay colore en slate-300 / emerald-400 (pensé pour fond sombre). */
+.tdm-ecran[data-theme="clair"] .tdm-chrono .text-slate-300 {
+  color: var(--tdm-texte);
+}
+.tdm-ecran[data-theme="clair"] .tdm-chrono .text-emerald-400 {
+  color: #047857; /* emerald-700 */
+}
+
+.tdm-ecran[data-theme="clair"] .tdm-zone-heritee {
+  background-color: #1e293b;
+  color: #f1f5f9;
+  border-radius: 0.75rem;
+}
+
+/* Toast d'annulation d'une suppression (8 s) : barre qui se vide. */
+@keyframes tdm-compte-a-rebours {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.tdm-toast-barre {
+  transform-origin: left;
+  animation: tdm-compte-a-rebours var(--tdm-toast-duree, 8s) linear forwards;
+}

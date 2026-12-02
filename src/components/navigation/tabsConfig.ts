@@ -12,9 +12,9 @@ export type TabItem = {
   path: string;
   iconUrl?: string;
   /**
-   * true = n'a de sens qu'une fois le tournoi construit (matchs générés à la
-   * clôture des inscriptions). Masqué tant que l'édition est en
-   * CREEE/INSCRIPTIONS_OUVERTES — voir utils/inscriptionMenus.ts:isTournamentBuilt.
+   * true = n'a de sens qu'une fois le planning publié. Masqué tant que
+   * l'édition n'est pas en TOURNOI_DEMARRE ou en CLOTUREE avec le planning
+   * publié — voir utils/inscriptionMenus.ts:isPlanningPublie.
    */
   tournamentContent?: boolean;
 };

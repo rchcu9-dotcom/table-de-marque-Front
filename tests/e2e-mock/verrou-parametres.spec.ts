@@ -9,7 +9,7 @@ function fakeJwt(sub: string): string {
   return `${b64({ alg: "none" })}.${b64({ sub, email: "orga@rchc.fr" })}.sig`;
 }
 
-const MESSAGE_FORMULE_FIGEE = "La formule sportive n'est plus modifiable une fois le tournoi lancé.";
+const MESSAGE_FORMULE_FIGEE = "La formule sportive n'est plus modifiable une fois le planning publié ou le tournoi lancé.";
 const MESSAGE_RETOUR_AVEC_CANDIDATURES =
   "Des équipes ont déjà candidaté sur ces paramètres : ils ne peuvent plus être modifiés.";
 

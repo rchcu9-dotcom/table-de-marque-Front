@@ -26,6 +26,20 @@ export type ParametresSportifs = {
   formatPhaseFinale: FormatPhaseFinale | null;
   reglesTieBreak: string[] | null;
   nbPlacesMax: number;
+  /**
+   * Durée par défaut (s) de chaque type de pénalité actif pour l'édition (réglage de
+   * l'édition, sinon défaut du type). Spec tdm-saisie-ergonomique-et-controles §2.3.
+   */
+  dureesPenaliteSecondes?: Record<string, number>;
+  /**
+   * Ordonnancement sur la patinoire (spec planning-ordonnancement-patinoire-et-
+   * surfacage) : surfaçage après chaque bloc de N matchs (null = après chaque
+   * match), surfaçage forcé avant la finale, délai de clôture des classements
+   * de poule (null = 0). Facultatifs côté type : absents d'un back plus ancien.
+   */
+  surfacageTousLesNMatchs?: number | null;
+  surfacageAvantFinale?: boolean;
+  delaiClotureClassementMin?: number | null;
 };
 
 export type UpdateParametresSportifsPayload = Partial<
@@ -245,4 +259,83 @@ export async function deleteCreneauActivite(
     method: 'DELETE',
     headers: authHeaders(token, false),
   });
+}
+
+// ── Grille de créneaux d'activité (spec planning-generation-grille-creneaux-activite) ──
+
+/** « N créneaux à partir de <instant ISO> ». */
+export type PlageGrillePayload = { debut: string; nbCreneaux: number };
+
+export type GenererGrillePayload = {
+  activiteId: number;
+  jourId: number;
+  /** Instant ISO du premier créneau (obligatoire sans plages). */
+  heureDebut?: string;
+  nbCreneaux?: number;
+  plages?: PlageGrillePayload[];
+  capacite?: number;
+  decalageMin?: number;
+  dureeMin?: number;
+  remplacerLibres?: boolean;
+};
+
+export type CreneauApercu = {
+  index: number;
+  plage: number;
+  groupe: number;
+  place: number;
+  debut: string;
+  fin: string;
+  horsJournee: boolean;
+  /** Ids des créneaux existants (même activité, même jour) chevauchés. */
+  chevauche: number[];
+};
+
+export type ApercuGrille = {
+  activiteId: number;
+  jourId: number;
+  date: string;
+  parametres: {
+    capacite: number;
+    decalageMin: number;
+    dureeMin: number;
+    plages: PlageGrillePayload[];
+  };
+  creneaux: CreneauApercu[];
+  nbHorsJournee: number;
+  nbChevauchements: number;
+  nbLibresRemplaces: number;
+  nbConfirmesConserves: number;
+};
+
+export type ResultatGrille = ApercuGrille & {
+  supprimes: number;
+  crees: CreneauActivite[];
+};
+
+export async function apercuGrilleCreneaux(
+  editionId: number,
+  payload: GenererGrillePayload,
+  token: string,
+): Promise<ApercuGrille> {
+  const res = await fetchWithRetry(url(`/${editionId}/creneaux-activite/grille/apercu`), {
+    method: 'POST',
+    headers: authHeaders(token, true),
+    body: JSON.stringify(payload),
+  });
+  return res.json() as Promise<ApercuGrille>;
+}
+
+export async function genererGrilleCreneaux(
+  editionId: number,
+  payload: GenererGrillePayload,
+  token: string,
+): Promise<ResultatGrille> {
+  // Pas de rejeu automatique : sans « remplacer », un second envoi créerait la grille en double.
+  const res = await fetchWithRetry(
+    url(`/${editionId}/creneaux-activite/grille`),
+    { method: 'POST', headers: authHeaders(token, true), body: JSON.stringify(payload) },
+    0,
+  );
+  return res.json() as Promise<ResultatGrille>;
 }

@@ -68,6 +68,11 @@ export default function GestionEquipesReferentiel({ token }: { token: string }) 
   }
 
   const visibles = filtrerEquipesReferentiel(equipes, saisie, etat);
+  const groupesRegionaux = [
+    ...new Set(
+      equipes.map((e) => e.groupeRegional?.trim()).filter((g): g is string => !!g),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
   const occupe = modifier.isPending || activer.isPending || desactiver.isPending;
   const nbCandidaturesADesactiver = aDesactiver?.nbCandidatures ?? 0;
 
@@ -159,6 +164,7 @@ export default function GestionEquipesReferentiel({ token }: { token: string }) 
                   }
                   onEnregistrer={(data) => enregistrer(equipe.id, data)}
                   onAnnuler={() => ouvrirEdition(null)}
+                  groupesRegionauxExistants={groupesRegionaux}
                 />
               ) : (
                 <EquipeReferentielLigne

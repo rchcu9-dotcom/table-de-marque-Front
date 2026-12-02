@@ -34,6 +34,8 @@ export function useChangerEtapeEdition(editionId: number, token: string) {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: EDITION_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: EDITION_EN_PREPARATION_QUERY_KEY }),
+      // Check-list de clôture (spec cloture-2) : préfixe de clotureQueryKey.
+      queryClient.invalidateQueries({ queryKey: ['inscription', 'cloture'] }),
     ]);
 
   return useMutation({

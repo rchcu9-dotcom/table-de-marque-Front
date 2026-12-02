@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import type { FormatGraphe, FormatGroupeFormule } from '../../api/formatGraphe';
+import type {
+  EquipeCandidate,
+  FormatGraphe,
+  FormatGroupeFormule,
+} from '../../api/formatGraphe';
+import type { AffectationEquipeHandler } from './PlaceRow';
 import PhaseColumn from './PhaseColumn';
 import PresetPicker from './PresetPicker';
 import type { GenererPresetPayload } from '../../api/formatGraphe';
@@ -20,6 +25,11 @@ type Props = {
   onReinitialiserLien: (groupeSourceId: number, rangSource: number) => void;
   onGenererPreset: (payload: GenererPresetPayload) => void;
   isLoading: boolean;
+  /** Tirage des poules : équipes proposables aux places ALIAS de la phase 1. */
+  equipesCandidates?: EquipeCandidate[];
+  onAffecterEquipe?: AffectationEquipeHandler;
+  /** Formule figée : sélecteur d'équipe désactivé. */
+  affectationDesactivee?: boolean;
 };
 
 export default function FormatGrapheCanvas({
@@ -38,6 +48,9 @@ export default function FormatGrapheCanvas({
   onReinitialiserLien,
   onGenererPreset,
   isLoading,
+  equipesCandidates = [],
+  onAffecterEquipe,
+  affectationDesactivee = false,
 }: Props) {
   const [nouvellePhaseNom, setNouvellePhaseNom] = useState('');
   const [showPreset, setShowPreset] = useState(false);
@@ -115,6 +128,10 @@ export default function FormatGrapheCanvas({
                 onEliminer={onEliminer}
                 onReinitialiserLien={onReinitialiserLien}
                 isLoading={isLoading}
+                estPhase1={phase.id === phasesTriees[0]?.id}
+                equipesCandidates={equipesCandidates}
+                onAffecterEquipe={onAffecterEquipe}
+                affectationDesactivee={affectationDesactivee}
               />
             ))}
           </div>

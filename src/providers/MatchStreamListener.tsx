@@ -5,6 +5,15 @@ import { getApiBaseUrl } from "../api/env";
 import type { Match } from "../api/match";
 import type { MatchLiveEtat } from "../api/tableDeMarque";
 import { matchLiveQueryKey } from "../hooks/useMatchLive";
+import type { MatchPreparation } from "../api/tableDeMarquePreparation";
+import type { AgendaGlaceItem } from "../api/tableDeMarqueAgenda";
+import { AGENDA_GLACE_QUERY_KEY } from "../hooks/useAgendaGlace";
+import { resultatAcquis } from "../utils/modeOperateur";
+import { VALIDATION_QUERY_ROOT } from "../hooks/useValidation";
+import {
+  MATCH_PREPARATION_QUERY_ROOT,
+  matchPreparationQueryKey,
+} from "../hooks/useMatchPreparation";
 
 type MatchLiveStreamPayload = {
   type: "match-live";
@@ -26,7 +35,23 @@ type StreamPayload =
       timestamp: number;
     }
   | MatchLiveStreamPayload
+  | MatchPreparationStreamPayload
   | { type: string };
+
+/** Résultat validé ou rouvert (back : ResultatMatchStreamEvent). Ni initiales ni motif. */
+type ResultatMatchStreamPayload = {
+  type: "resultat-match";
+  numMatch: number;
+  action: "VALIDER" | "ROUVRIR";
+  pouleCode: string | null;
+  matchsModifies: number[];
+  timestamp: number;
+};
+
+type MatchPreparationStreamPayload = MatchPreparation & {
+  type: "match-preparation";
+  timestamp: number;
+};
 
 type MatchStreamListenerProps = {
   onOpen?: () => void;
@@ -95,6 +120,52 @@ export function MatchStreamListener({ onOpen, onError }: MatchStreamListenerProp
                 },
               };
             });
+            // Agenda de la glace (écran opérateur) : état et score du match.
+            queryClient.setQueryData<AgendaGlaceItem[]>(AGENDA_GLACE_QUERY_KEY, (prev) =>
+              prev?.map((item) =>
+                item.type === "match" && item.numMatch === parsed.numMatch
+                  ? {
+                      ...item,
+                      etat: parsed.etat,
+                      score1: parsed.score1,
+                      score2: parsed.score2,
+                      resultatAcquis: resultatAcquis(parsed.etat),
+                    }
+                  : item,
+              ),
+            );
+            return;
+          }
+
+          if (parsed.type === "match-preparation" && "numMatch" in parsed) {
+            // L'événement porte l'état complet : remplacement direct du cache.
+            const event = parsed as MatchPreparationStreamPayload;
+            const prep: MatchPreparation = {
+              numMatch: event.numMatch,
+              equipe1: event.equipe1,
+              equipe2: event.equipe2,
+              feuillesVerifiees: event.feuillesVerifiees,
+              arbitresPresents: event.arbitresPresents,
+              complete: event.complete,
+              updatedAt: event.updatedAt,
+            };
+            queryClient.setQueryData<MatchPreparation>(
+              matchPreparationQueryKey(prep.numMatch),
+              prep,
+            );
+            return;
+          }
+
+          if (parsed.type === "resultat-match") {
+            // Résultat validé ou rouvert (feature 4) : classement, places de l'agenda
+            // et liste des matchs ont changé, sur tous les postes et le site public.
+            for (const queryKey of [["classement"], ["matches"], AGENDA_GLACE_QUERY_KEY, [MATCH_PREPARATION_QUERY_ROOT]]) {
+              void queryClient.invalidateQueries({ queryKey: [...queryKey], refetchType: "active" });
+            }
+            void queryClient.invalidateQueries({
+              queryKey: [VALIDATION_QUERY_ROOT, (parsed as ResultatMatchStreamPayload).numMatch],
+              refetchType: "active",
+            });
             return;
           }
 
@@ -105,6 +176,20 @@ export function MatchStreamListener({ onOpen, onError }: MatchStreamListenerProp
           queryClient.setQueryData<Match[]>(["matches"], matches);
 
           maybeRefreshJ3Squares();
+
+          // Une place de l'agenda a pu se résoudre : l'équipe devient « connue »
+          // et son bouton « Appeler » doit apparaître.
+          if (parsed.diff?.changed) {
+            void queryClient.invalidateQueries({
+              queryKey: [MATCH_PREPARATION_QUERY_ROOT],
+              refetchType: "active",
+            });
+            // Places résolues, scores écrits dans TA_MATCHS : l'agenda est à relire.
+            void queryClient.invalidateQueries({
+              queryKey: AGENDA_GLACE_QUERY_KEY,
+              refetchType: "active",
+            });
+          }
 
           queryClient.invalidateQueries({
             predicate: (query) =>
@@ -124,6 +209,14 @@ export function MatchStreamListener({ onOpen, onError }: MatchStreamListenerProp
         if (!degradedPollHandle) {
           degradedPollHandle = window.setInterval(() => {
             void queryClient.refetchQueries({ queryKey: ["matches"], exact: true });
+            void queryClient.refetchQueries({
+              queryKey: [MATCH_PREPARATION_QUERY_ROOT],
+              type: "active",
+            });
+            void queryClient.refetchQueries({
+              queryKey: AGENDA_GLACE_QUERY_KEY,
+              type: "active",
+            });
           }, 30_000);
         }
         window.dispatchEvent(new CustomEvent("match-stream:error"));

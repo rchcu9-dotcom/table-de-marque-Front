@@ -13,7 +13,12 @@ interface EquipeReferentielEditionProps {
   erreur: string | null;
   onEnregistrer: (modification: ModificationEquipe) => void;
   onAnnuler: () => void;
+  /** Groupes régionaux déjà saisis sur d'autres équipes (suggestions). */
+  groupesRegionauxExistants?: string[];
 }
+
+/** Longueur maximale du groupe régional (colonne VARCHAR(40)). */
+export const GROUPE_REGIONAL_MAX = 40;
 
 const CHAMP =
   'w-full border border-slate-600 rounded px-3 py-2 text-sm bg-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400';
@@ -25,17 +30,21 @@ export default function EquipeReferentielEdition({
   erreur,
   onEnregistrer,
   onAnnuler,
+  groupesRegionauxExistants = [],
 }: EquipeReferentielEditionProps) {
   const [nom, setNom] = useState(equipe.nom);
   const [nomComplet, setNomComplet] = useState(equipe.nomComplet ?? '');
+  const [groupeRegional, setGroupeRegional] = useState(equipe.groupeRegional ?? '');
 
   // Recalculé à chaque rendu : l'équipe peut se verrouiller pendant l'édition
   // (candidature soumise entre-temps, liste rechargée après le refus).
   const verrouille = estNomCourtVerrouille(equipe);
   const nbCandidatures = equipe.nbCandidatures ?? 0;
-  const modification = construireModification(equipe, nom, nomComplet);
+  const modification = construireModification(equipe, nom, nomComplet, groupeRegional);
   const nomId = `equipe-${equipe.id}-nom`;
   const nomCompletId = `equipe-${equipe.id}-nom-complet`;
+  const groupeRegionalId = `equipe-${equipe.id}-groupe-regional`;
+  const groupesListeId = `${groupeRegionalId}-suggestions`;
   const verrouId = `equipe-${equipe.id}-verrou`;
 
   function handleSubmit(e: React.FormEvent) {
@@ -81,6 +90,30 @@ export default function EquipeReferentielEdition({
           onChange={(e) => setNomComplet(e.target.value)}
           disabled={enCours}
         />
+      </div>
+      <div>
+        <label className="block text-sm font-medium mb-1 text-slate-200" htmlFor={groupeRegionalId}>
+          Groupe régional (optionnel)
+        </label>
+        <input
+          id={groupeRegionalId}
+          type="text"
+          list={groupesListeId}
+          maxLength={GROUPE_REGIONAL_MAX}
+          placeholder="ex : Île-de-France"
+          className={CHAMP}
+          value={groupeRegional}
+          onChange={(e) => setGroupeRegional(e.target.value)}
+          disabled={enCours}
+        />
+        <datalist id={groupesListeId}>
+          {groupesRegionauxExistants.map((g) => (
+            <option key={g} value={g} />
+          ))}
+        </datalist>
+        <p className="mt-1 text-xs text-slate-400">
+          Sert à répartir les équipes d'une même région entre les poules au tirage.
+        </p>
       </div>
       {erreur && (
         <div

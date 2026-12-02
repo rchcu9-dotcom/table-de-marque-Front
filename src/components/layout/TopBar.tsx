@@ -4,9 +4,9 @@ import Tabs from "../navigation/Tabs";
 import { menuConfig } from "../navigation/tabsConfig";
 import type { TabItem } from "../navigation/tabsConfig";
 import { useSelectedTeam } from "../../providers/SelectedTeamProvider";
-import { useTeams } from "../../hooks/useTeams";
+import { useEquipesTournoi } from "../../hooks/useEquipesTournoi";
 import { useInscriptionSession } from "../../hooks/useInscriptionSession";
-import { getTournamentTabItems, isTournamentBuilt } from "../../utils/inscriptionMenus";
+import { getTournamentTabItems } from "../../utils/inscriptionMenus";
 import AuthButton from "./AuthButton";
 
 type Props = {
@@ -23,22 +23,13 @@ export default function TopBar({ children }: Props) {
   const menuBtnRefDesktop = React.useRef<HTMLButtonElement | null>(null);
   const selectorBtnRef = React.useRef<HTMLElement | null>(null);
   const { selectedTeam, setSelectedTeam, toggleMuted } = useSelectedTeam();
-  const { data: teams } = useTeams();
-  const { role, etape, edition } = useInscriptionSession();
+  const { data: equipesTournoi } = useEquipesTournoi();
+  const { role, etape, edition, planningPublie } = useInscriptionSession();
   const nomTournoi = edition?.nom ?? "Tournoi RCHC U11 2026";
   // Le hamburger ne porte que menuConfig : les items d'inscription (Inscription, Admin, Table)
   // et tabsConfig sont déjà dans la barre visible (Tabs), pas de doublon.
-  const allMenuItems = getTournamentTabItems(menuConfig, role, etape);
+  const allMenuItems = getTournamentTabItems(menuConfig, role, etape, edition?.affichagePlanningPublic === true);
   const hasMenuItems = allMenuItems.length > 0;
-  const uniqueTeams = React.useMemo(() => {
-    const map = new Map<string, { id: string; name: string; logoUrl?: string | null }>();
-    (teams ?? []).forEach((t) => {
-      if (!map.has(t.id)) {
-        map.set(t.id, { id: t.id, name: t.name, logoUrl: t.logoUrl });
-      }
-    });
-    return Array.from(map.values()).slice(0, 16);
-  }, [teams]);
 
   const updateMenuPos = React.useCallback((ref: React.RefObject<HTMLButtonElement | null>) => {
     const rect = ref.current?.getBoundingClientRect();
@@ -79,7 +70,7 @@ export default function TopBar({ children }: Props) {
       setSelectedTeam(null);
       return;
     }
-    const team = teams?.find((t) => t.id === id);
+    const team = equipesTournoi.find((t) => t.id === id);
     if (team) {
       setSelectedTeam({ id: team.id, name: team.name, logoUrl: team.logoUrl ?? undefined, muted: false });
     }
@@ -114,14 +105,16 @@ export default function TopBar({ children }: Props) {
         </div>
         <div className="flex items-center gap-3 min-w-0">
           {children ?? null}
-          <div className="hidden md:flex">
+          {/* min-w-0 + défilement interne : entre 768 et ~1100 px, les onglets
+              élargissaient la page (débordement horizontal sur toutes les pages). */}
+          <div className="hidden md:flex min-w-0 overflow-x-auto">
             <Tabs variant="top" />
           </div>
           {hasMenuItems ? (
             <button
               type="button"
               aria-label="Ouvrir le menu"
-              className="hidden md:flex rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-slate-100 hover:bg-slate-800 items-center gap-2"
+              className="hidden md:flex shrink-0 rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-slate-100 hover:bg-slate-800 items-center gap-2"
               onClick={() => {
                 setOpen((v) => !v);
                 updateMenuPos(menuBtnRefDesktop);
@@ -136,7 +129,7 @@ export default function TopBar({ children }: Props) {
               <span className="text-xs font-semibold">Plus</span>
             </button>
           ) : null}
-          {isTournamentBuilt(etape) ? (
+          {planningPublie ? (
             <div className="flex items-center gap-2" ref={(node) => { selectorBtnRef.current = node; }}>
               {selectedTeam ? (
                 <button
@@ -194,11 +187,11 @@ export default function TopBar({ children }: Props) {
           }}
         />
       ) : null}
-      {isTournamentBuilt(etape) && selectorOpen ? (
+      {planningPublie && selectorOpen ? (
         <TeamSelectorDropdown
           top={selectorPos.top}
           right={selectorPos.right}
-          teams={uniqueTeams}
+          teams={equipesTournoi}
           onSelect={onSelectTeam}
           selectedId={selectedTeam?.id ?? null}
         />

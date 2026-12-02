@@ -60,6 +60,38 @@ describe("SimulationControls", () => {
     expect(onSimuler).toHaveBeenCalledWith(undefined);
   });
 
+  it.each(["0", "-3", "2.5", "abc", "1e2"])(
+    "refuse la saisie « %s » avec un message et n'appelle pas onSimuler",
+    (saisie) => {
+      const onSimuler = vi.fn();
+      render(<SimulationControls {...NOOP_PROPS} onSimuler={onSimuler} simulation={null} />);
+
+      const champ = screen.getByLabelText(/Nb équipes cible/);
+      fireEvent.change(champ, { target: { value: saisie } });
+      fireEvent.click(screen.getByRole("button", { name: "Simuler" }));
+
+      expect(onSimuler).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Saisir un nombre entier supérieur à 0, ou laisser vide.",
+      );
+      expect(champ).toHaveAttribute("aria-invalid", "true");
+    },
+  );
+
+  it("retire le message d'erreur dès que la saisie redevient valide", () => {
+    const onSimuler = vi.fn();
+    render(<SimulationControls {...NOOP_PROPS} onSimuler={onSimuler} simulation={null} />);
+    const champ = screen.getByLabelText(/Nb équipes cible/);
+
+    fireEvent.change(champ, { target: { value: "0" } });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.change(champ, { target: { value: " 16 " } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Simuler" }));
+    expect(onSimuler).toHaveBeenCalledWith(16);
+  });
+
   it("appelle onExporter et onConfirmer(false) quand aucune équipe fictive n'est présente", () => {
     const onExporter = vi.fn();
     const onConfirmer = vi.fn();

@@ -30,6 +30,45 @@ vi.mock("../../../api/inscription", () => ({
   createEditionEnPreparation: vi.fn(),
 }));
 
+// Check-list de clôture (spec cloture-2) : état servi par GET …/cloture.
+const mockFetchEtatCloture = vi.fn();
+const mockPublier = vi.fn();
+const mockDepublier = vi.fn();
+vi.mock("../../../api/cloture", () => ({
+  fetchEtatCloture: (...a: unknown[]) => mockFetchEtatCloture(...a),
+  publierPlanning: (...a: unknown[]) => mockPublier(...a),
+  depublierPlanning: (...a: unknown[]) => mockDepublier(...a),
+}));
+
+const CLES = [
+  "EQUIPES_INSCRITES",
+  "FORMULE_POULES",
+  "SAISON_ARCHIVEE",
+  "EQUIPES_JOUEURS_SITE",
+  "PLANNING_CONFIRME",
+  "PLANNING_PUBLIE",
+] as const;
+
+function etatCloture({ publie = false, faites = 5 }: { publie?: boolean; faites?: number } = {}) {
+  return {
+    editionId: 1,
+    etape: "CLOTUREE",
+    affichagePlanningPublic: publie,
+    publiable: !publie && faites >= 5,
+    manquantes: CLES.slice(1, 5).filter((_, i) => i + 1 >= faites),
+    lignes: CLES.map((cle, i) => ({
+      cle,
+      fait: cle === "PLANNING_PUBLIE" ? publie : i < faites,
+      avertissement: false,
+      details:
+        cle === "EQUIPES_INSCRITES"
+          ? { retenues: 3, nbPlacesMax: 16, dossiersComplets: 1, paiementsAttendus: 1 }
+          : {},
+      motifBlocage: null,
+    })),
+  };
+}
+
 const mockFetchParametresSportifs = vi.fn();
 vi.mock("../../../api/parametresSportifs", () => ({
   fetchParametresSportifs: (...a: unknown[]) => mockFetchParametresSportifs(...a),
@@ -84,6 +123,7 @@ function etapeCourante() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockFetchCandidatures.mockResolvedValue([]);
+  mockFetchEtatCloture.mockResolvedValue(etatCloture());
   mockFetchParametresSportifs.mockResolvedValue({
     editionId: 1,
     nbPatinoires: 2,
@@ -96,8 +136,11 @@ describe("PilotageTournoi — frise verticale", () => {
   it("affiche les 5 étapes libellées en français, l'étape courante marquée et seule dépliée", () => {
     renderPilotage(edition("CLOTUREE"));
 
-    const items = within(screen.getByRole("list", { name: "Étapes de l'édition 2026" }))
-      .getAllByRole("listitem");
+    const frise = screen.getByRole("list", { name: "Étapes de l'édition 2026" });
+    // Étapes de la frise seulement (la check-list de clôture est imbriquée dans l'étape courante).
+    const items = within(frise)
+      .getAllByRole("listitem")
+      .filter((li) => li.parentElement === frise);
     expect(items).toHaveLength(5);
     expect(screen.getByText("Préparation")).toBeInTheDocument();
     expect(screen.getByText("Inscriptions ouvertes")).toBeInTheDocument();
@@ -339,7 +382,7 @@ describe("PilotageTournoi — Revenir en préparation (spec § 2.4, CA 9)", () =
   });
 });
 
-describe("PilotageTournoi — Inscriptions clôturées", () => {
+describe("PilotageTournoi — Inscriptions clôturées (check-list, spec cloture-2)", () => {
   beforeEach(() => {
     mockFetchCandidatures.mockResolvedValue([
       cand("Rennes", "DOSSIER_COMPLET"),
@@ -349,45 +392,74 @@ describe("PilotageTournoi — Inscriptions clôturées", () => {
     ]);
   });
 
-  it("état des lieux : dossiers complets X/Y et paiements en attente", async () => {
+  const transitions = () =>
+    within(etapeCourante())
+      .getAllByRole("button")
+      .map((b) => b.textContent)
+      .filter((t) => t === "Lancer le tournoi" || t === "Rouvrir les inscriptions");
+
+  it("affiche la check-list ordonnée à la place de l'état des lieux (CA2)", async () => {
     renderPilotage(edition("CLOTUREE"));
 
-    expect(await screen.findByText("Dossiers complets : 1/3")).toBeInTheDocument();
-    expect(screen.getByText("Paiements en attente : 1")).toBeInTheDocument();
+    const liste = await screen.findByRole("list", { name: "Check-list de clôture" });
+    expect(within(liste).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(liste).getByText(/Retenues 3\/16 · dossiers complets 1\/3 · paiements en attente 1/)).toBeInTheDocument();
+    expect(mockFetchEtatCloture).toHaveBeenCalledWith(1, "tok");
+    expect(screen.queryByText(/La formule sportive reste ajustable/)).not.toBeInTheDocument();
   });
 
-  it("état des lieux : la formule sportive reste ajustable jusqu'au lancement (CA 10)", async () => {
+  it("le lien isolé « Préparer la nouvelle saison » a disparu, remplacé par les lignes 3 à 5", async () => {
+    mockFetchEtatCloture.mockResolvedValue(etatCloture({ faites: 2 }));
     renderPilotage(edition("CLOTUREE"));
 
-    const ligne = (await screen.findByText(/La formule sportive reste ajustable jusqu'au lancement/)).closest("li")!;
-    expect(within(ligne).getByRole("link", { name: "Paramètres sportifs" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Archiver la saison précédente →" })).toHaveAttribute(
       "href",
-      "/admin/parametres-sportifs",
+      "/admin/nouvelle-saison",
     );
+    expect(screen.queryByRole("link", { name: "Préparer la nouvelle saison →" })).not.toBeInTheDocument();
   });
 
-  it("la ligne « formule ajustable » n'apparaît pas en Inscriptions ouvertes", async () => {
+  it("la check-list n'apparaît pas en Inscriptions ouvertes", async () => {
     renderPilotage(edition("INSCRIPTIONS_OUVERTES"));
     await screen.findByText(/Candidatures :/);
 
-    expect(screen.queryByText(/La formule sportive reste ajustable/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Check-list de clôture" })).not.toBeInTheDocument();
+    expect(mockFetchEtatCloture).not.toHaveBeenCalled();
   });
 
   it("« Lancer le tournoi » est le bouton principal, « Rouvrir » l'action secondaire", () => {
     renderPilotage(edition("CLOTUREE"));
 
-    const boutons = within(etapeCourante()).getAllByRole("button").map((b) => b.textContent);
-    expect(boutons).toEqual(["Lancer le tournoi", "Rouvrir les inscriptions"]);
+    expect(transitions()).toEqual(["Lancer le tournoi", "Rouvrir les inscriptions"]);
+  });
+
+  it("planning non publié : « Lancer » grisé avec « Publiez d'abord le planning », « Rouvrir » actif", () => {
+    renderPilotage(edition("CLOTUREE", { affichagePlanningPublic: false }));
+
+    const lancer = screen.getByRole("button", { name: "Lancer le tournoi" });
+    expect(lancer).toBeDisabled();
+    expect(lancer).toHaveAccessibleDescription("Publiez d'abord le planning.");
+    expect(screen.getByRole("button", { name: "Rouvrir les inscriptions" })).toBeEnabled();
+  });
+
+  it("planning publié : « Lancer » actif, « Rouvrir » grisé avec « Dépubliez d'abord le planning » (CA5)", () => {
+    renderPilotage(edition("CLOTUREE", { affichagePlanningPublic: true }));
+
+    expect(screen.getByRole("button", { name: "Lancer le tournoi" })).toBeEnabled();
+    const rouvrir = screen.getByRole("button", { name: "Rouvrir les inscriptions" });
+    expect(rouvrir).toBeDisabled();
+    expect(rouvrir).toHaveAccessibleDescription("Dépubliez d'abord le planning.");
   });
 
   it("confirmation forte : liste les dossiers incomplets, Confirmer inactif tant que la case n'est pas cochée", async () => {
     mockDemarrer.mockResolvedValue(edition("TOURNOI_DEMARRE"));
-    renderPilotage(edition("CLOTUREE"));
-    await screen.findByText("Dossiers complets : 1/3");
+    renderPilotage(edition("CLOTUREE", { affichagePlanningPublic: true }));
+    await screen.findByRole("list", { name: "Check-list de clôture" });
+    await waitFor(() => expect(mockFetchCandidatures).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole("button", { name: "Lancer le tournoi" }));
     const dialog = screen.getByRole("dialog", { name: "Lancer le tournoi ?" });
-    const liste = within(dialog).getByRole("list", { name: "Dossiers incomplets" });
+    const liste = await within(dialog).findByRole("list", { name: "Dossiers incomplets" });
     expect(within(liste).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Cormeilles",
       "Brest",
@@ -404,23 +476,36 @@ describe("PilotageTournoi — Inscriptions clôturées", () => {
 
   it("confirmation forte sans dossier incomplet : « Tous les dossiers sont complets. »", async () => {
     mockFetchCandidatures.mockResolvedValue([cand("Rennes", "DOSSIER_COMPLET")]);
-    renderPilotage(edition("CLOTUREE"));
-    await screen.findByText("Dossiers complets : 1/1");
+    renderPilotage(edition("CLOTUREE", { affichagePlanningPublic: true }));
+    await waitFor(() => expect(mockFetchCandidatures).toHaveBeenCalled());
+    await screen.findByRole("list", { name: "Check-list de clôture" });
 
     fireEvent.click(screen.getByRole("button", { name: "Lancer le tournoi" }));
 
-    expect(screen.getByText("Tous les dossiers sont complets.")).toBeInTheDocument();
+    expect(await screen.findByText("Tous les dossiers sont complets.")).toBeInTheDocument();
   });
 
   it("échec du lancement : message dédié", async () => {
     mockDemarrer.mockRejectedValue(new ServerError(400, "x"));
-    renderPilotage(edition("CLOTUREE"));
+    renderPilotage(edition("CLOTUREE", { affichagePlanningPublic: true }));
 
     fireEvent.click(screen.getByRole("button", { name: "Lancer le tournoi" }));
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Confirmer" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de lancer le tournoi.");
+  });
+
+  it("409 au lancement : affiche le motif métier du serveur (CA6)", async () => {
+    mockDemarrer.mockRejectedValue(new ServerError(409, "Publiez d'abord le planning."));
+    renderPilotage(edition("CLOTUREE", { affichagePlanningPublic: true }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Lancer le tournoi" }));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Publiez d'abord le planning.");
+    expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inscription", "cloture"] });
   });
 
   it("« Rouvrir » demande une confirmation simple puis appelle ouvrirInscriptions", async () => {
@@ -430,10 +515,21 @@ describe("PilotageTournoi — Inscriptions clôturées", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rouvrir les inscriptions" }));
     const dialog = screen.getByRole("dialog", { name: "Rouvrir les inscriptions ?" });
     expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Les équipes pourront de nouveau candidater jusqu'à la prochaine clôture.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirmer" }));
 
     await waitFor(() => expect(mockOuvrir).toHaveBeenCalledWith(1, "tok"));
     expect(mockDemarrer).not.toHaveBeenCalled();
+  });
+
+  it("409 à la réouverture : affiche le motif métier du serveur", async () => {
+    mockOuvrir.mockRejectedValue(new ServerError(409, "Dépubliez d'abord le planning."));
+    renderPilotage(edition("CLOTUREE"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Rouvrir les inscriptions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Dépubliez d'abord le planning.");
   });
 });
 
@@ -476,5 +572,14 @@ describe("PilotageTournoi — deux éditions", () => {
     renderPilotage(edition("CREEE"));
 
     expect(screen.getByRole("region", { name: "Édition 2026" })).toBeInTheDocument();
+  });
+});
+
+describe("PilotageTournoi — Préparer la nouvelle saison (bascule TA_*, B4)", () => {
+  // Spec cloture-2 §3 : le lien isolé est remplacé par les lignes 3 à 5 de la check-list.
+  it.each(["CREEE", "INSCRIPTIONS_OUVERTES", "CLOTUREE"] as const)("lien isolé absent à l'étape %s", (etape) => {
+    renderPilotage(edition(etape));
+
+    expect(screen.queryByRole("link", { name: "Préparer la nouvelle saison →" })).not.toBeInTheDocument();
   });
 });

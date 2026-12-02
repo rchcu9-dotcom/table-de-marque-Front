@@ -47,6 +47,11 @@ export default function EquipeReferentielLigne({
             >
               {equipe.active ? "Active" : "Désactivée"}
             </span>
+            {equipe.groupeRegional && (
+              <span className="rounded-full px-2 py-0.5 bg-sky-500/15 text-sky-300">
+                {equipe.groupeRegional}
+              </span>
+            )}
             {nbCandidatures > 0 && (
               <span className="text-slate-400">
                 {nbCandidatures} candidature{nbCandidatures > 1 ? "s" : ""}

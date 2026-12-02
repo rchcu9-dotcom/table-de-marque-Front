@@ -4,6 +4,7 @@ import type {
   CreneauActivite,
   UpsertCreneauActivitePayload,
 } from "../../api/parametresSportifs";
+import { combinerDateHeure } from "../../utils/grilleCreneaux";
 
 type Props = {
   creneaux: CreneauActivite[];
@@ -24,9 +25,8 @@ function toTimeInput(iso: string): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function combine(date: string, time: string): string {
-  return new Date(`${date}T${time}:00`).toISOString();
-}
+/** Même règle que la grille de créneaux : heure locale → instant ISO. */
+const combine = combinerDateHeure;
 
 /** Tri d'affichage : date croissante, puis heure de début, puis ordre de création (id). */
 function comparerCreneaux(a: CreneauActivite, b: CreneauActivite): number {

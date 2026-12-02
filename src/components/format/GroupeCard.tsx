@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import type { FormatGroupe, FormatGroupeFormule, FormatLien } from '../../api/formatGraphe';
-import PlaceRow from './PlaceRow';
+import type {
+  EquipeCandidate,
+  FormatGroupe,
+  FormatGroupeFormule,
+  FormatLien,
+} from '../../api/formatGraphe';
+import PlaceRow, { type AffectationEquipeHandler } from './PlaceRow';
 
 type Props = {
   groupe: FormatGroupe;
@@ -14,6 +19,10 @@ type Props = {
   onEliminer: (groupeSourceId: number, rangSource: number) => void;
   onReinitialiserLien: (groupeSourceId: number, rangSource: number) => void;
   isLoading: boolean;
+  estPhase1?: boolean;
+  equipesCandidates?: EquipeCandidate[];
+  onAffecterEquipe?: AffectationEquipeHandler;
+  affectationDesactivee?: boolean;
 };
 
 export default function GroupeCard({
@@ -28,6 +37,10 @@ export default function GroupeCard({
   onEliminer,
   onReinitialiserLien,
   isLoading,
+  estPhase1 = false,
+  equipesCandidates = [],
+  onAffecterEquipe,
+  affectationDesactivee = false,
 }: Props) {
   const [editingNom, setEditingNom] = useState(false);
   const [nomDraft, setNomDraft] = useState(groupe.nom);
@@ -109,6 +122,10 @@ export default function GroupeCard({
             onEliminer={onEliminer}
             onReinitialiserLien={onReinitialiserLien}
             isLoading={isLoading}
+            affectable={estPhase1 && place.origine === 'ALIAS'}
+            equipesCandidates={equipesCandidates}
+            onAffecterEquipe={onAffecterEquipe}
+            affectationDesactivee={affectationDesactivee}
           />
         ))}
       </div>

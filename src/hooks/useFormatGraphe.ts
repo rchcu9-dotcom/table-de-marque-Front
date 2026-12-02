@@ -15,6 +15,7 @@ import {
   reinitialiserLien,
   associerPhaseJour,
   dissocierPhaseJour,
+  modifierToursPhaseJour,
   genererPreset,
   type GenererPresetPayload,
   type FormatGroupeFormule,
@@ -243,10 +244,13 @@ export function useAssocierPhaseJour(editionId: number, token: string) {
     mutationFn: ({
       phaseId,
       editionJourId,
+      nbTours,
     }: {
       phaseId: number;
       editionJourId: number;
-    }) => associerPhaseJour(editionId, phaseId, editionJourId, token),
+      /** Absent : l'association garde son nombre de tours (NULL à la création). */
+      nbTours?: number | null;
+    }) => associerPhaseJour(editionId, phaseId, editionJourId, token, nbTours),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: formatGrapheQueryKey(editionId),
@@ -265,6 +269,28 @@ export function useDissocierPhaseJour(editionId: number, token: string) {
       phaseId: number;
       editionJourId: number;
     }) => dissocierPhaseJour(editionId, phaseId, editionJourId, token),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: formatGrapheQueryKey(editionId),
+      });
+    },
+  });
+}
+
+/** Tours de poule d'une phase sur un jour (spec planning-phase-sur-plusieurs-jours, P10). */
+export function useModifierToursPhaseJour(editionId: number, token: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      phaseId,
+      editionJourId,
+      nbTours,
+    }: {
+      phaseId: number;
+      editionJourId: number;
+      nbTours: number | null;
+    }) =>
+      modifierToursPhaseJour(editionId, phaseId, editionJourId, nbTours, token),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: formatGrapheQueryKey(editionId),

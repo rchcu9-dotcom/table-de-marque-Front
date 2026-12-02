@@ -38,6 +38,8 @@ import ParametresInscriptionPage from "../pages/ParametresInscriptionPage";
 import ParametresPresentationPage from "../pages/ParametresPresentationPage";
 import PlanningSimulationPage from "../pages/PlanningSimulationPage";
 import FormatCompetitionBuilderPage from "../pages/FormatCompetitionBuilderPage";
+import TiragePoulesPage from "../pages/TiragePoulesPage";
+import PreparerNouvelleSaisonPage from "../pages/PreparerNouvelleSaisonPage";
 import ConnexionPage from "../pages/ConnexionPage";
 import ProfilPage from "../pages/ProfilPage";
 import AdminPage from "../pages/AdminPage";
@@ -58,8 +60,13 @@ export default function AppRouter() {
     key: "date",
     direction: "asc",
   });
-  const { etapeAccueil, etapeAccueilEnAttente, aUneCandidature } = useInscriptionSession();
-  const presentation = etapeAccueil === "INSCRIPTIONS_OUVERTES";
+  const { etapeAccueil, etapeAccueilEnAttente, aUneCandidature, planningPublieAccueil } =
+    useInscriptionSession();
+  // Inscriptions clôturées mais planning non publié : toujours la présentation,
+  // pas des tables vidées par la bascule de saison (spec cloture-2, C13).
+  const presentation =
+    etapeAccueil === "INSCRIPTIONS_OUVERTES" ||
+    (etapeAccueil === "CLOTUREE" && !planningPublieAccueil);
   // Un référent qui a une candidature arrive sur son statut, pas sur l'accueil
   // (une fois par session : il peut ensuite revenir sur l'accueil). Pas une fois
   // le tournoi démarré : l'inscription n'est plus dans le menu, l'accueil sert
@@ -347,6 +354,22 @@ export default function AppRouter() {
         element={
           <LayoutRoot>
             <FormatCompetitionBuilderPage />
+          </LayoutRoot>
+        }
+      />
+      <Route
+        path="/admin/format-competition/tirage"
+        element={
+          <LayoutRoot>
+            <TiragePoulesPage />
+          </LayoutRoot>
+        }
+      />
+      <Route
+        path="/admin/nouvelle-saison"
+        element={
+          <LayoutRoot>
+            <PreparerNouvelleSaisonPage />
           </LayoutRoot>
         }
       />

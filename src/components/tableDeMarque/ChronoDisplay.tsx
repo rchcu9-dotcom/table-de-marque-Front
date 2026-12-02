@@ -4,6 +4,8 @@ type Props = {
   tempsEcouleSecondes: number;
   chronoEnCours: boolean;
   chronoDerniereMajAt: string | null;
+  /** Classes de taille (défaut : text-xl). L'écran opérateur passe une taille en cqi. */
+  tailleClassName?: string;
 };
 
 function formatChrono(seconds: number): string {
@@ -16,6 +18,7 @@ export default function ChronoDisplay({
   tempsEcouleSecondes,
   chronoEnCours,
   chronoDerniereMajAt,
+  tailleClassName = "text-xl",
 }: Props) {
   const [tickSeconds, setTickSeconds] = useState(0);
   const rafRef = useRef<number | null>(null);
@@ -53,7 +56,7 @@ export default function ChronoDisplay({
 
   return (
     <span
-      className={`font-mono text-xl tabular-nums ${
+      className={`font-mono ${tailleClassName} tabular-nums ${
         chronoEnCours ? "text-emerald-400" : "text-slate-300"
       }`}
     >

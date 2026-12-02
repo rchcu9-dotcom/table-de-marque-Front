@@ -22,6 +22,8 @@ import {
   type EtatCandidatures,
 } from '../../utils/etatDesLieux';
 import { MESSAGE_RETOUR_AVEC_CANDIDATURES } from '../../utils/editionRegles';
+import { motifLancement, motifReouverture } from '../../utils/cloture';
+import ChecklistCloture from './ChecklistCloture';
 import ConfirmModal from './ConfirmModal';
 import EtapeEditionBadge from './EtapeEditionBadge';
 import NouvelleSaisonPanel from './NouvelleSaisonPanel';
@@ -59,44 +61,14 @@ function EtatPreparation({ edition, token }: { edition: Edition; token: string }
   );
 }
 
-function EtatCandidaturesListe({
-  etat,
-  edition,
-  cloturee,
-}: {
-  etat: EtatCandidatures;
-  edition: Edition;
-  cloturee: boolean;
-}) {
+function EtatCandidaturesListe({ etat, edition }: { etat: EtatCandidatures; edition: Edition }) {
   return (
     <ul aria-label="État des lieux" className="flex flex-col gap-1 text-xs text-slate-300">
-      {cloturee ? (
-        <>
-          <Ligne ok={etat.dossiersComplets === etat.retenues}>
-            Dossiers complets : {etat.dossiersComplets}/{etat.retenues}
-          </Ligne>
-          <Ligne ok={etat.paiementsAttendus === 0}>
-            Paiements en attente : {etat.paiementsAttendus}
-          </Ligne>
-          <Ligne>
-            La formule sportive reste ajustable jusqu'au lancement ·{' '}
-            <Link
-              to="/admin/parametres-sportifs"
-              className="text-emerald-400 hover:text-emerald-300 underline"
-            >
-              Paramètres sportifs
-            </Link>
-          </Ligne>
-        </>
-      ) : (
-        <>
-          <Ligne>Candidatures : {etat.candidatures}</Ligne>
-          <Ligne>
-            Équipes retenues : {etat.retenues}/{edition.nbPlacesMax}
-          </Ligne>
-          <Ligne>Paiements attendus : {etat.paiementsAttendus}</Ligne>
-        </>
-      )}
+      <Ligne>Candidatures : {etat.candidatures}</Ligne>
+      <Ligne>
+        Équipes retenues : {etat.retenues}/{edition.nbPlacesMax}
+      </Ligne>
+      <Ligne>Paiements attendus : {etat.paiementsAttendus}</Ligne>
     </ul>
   );
 }
@@ -190,9 +162,21 @@ function EtapeCourante({ edition, token }: { edition: Edition; token: string }) 
   // (toutes candidatures confondues) : bouton désactivé, motif affiché.
   const retourBloque = etat === null || etat.total > 0;
 
+  // Spec cloture-2 : Lancer exige un planning publié, Rouvrir un planning dépublié.
+  const motifAction = (a: ActionPilotage): string | null =>
+    a.action === 'demarrer'
+      ? motifLancement(edition)
+      : a.action === 'ouvrir'
+        ? motifReouverture(edition)
+        : null;
+
+  // Les 409 de revenir / demarrer / ouvrir portent un motif métier (candidatures,
+  // planning publié ou non) : on l'affiche tel quel.
   const erreur = changer.error
     ? estConflitEtat(changer.error)
-      ? changer.variables === 'revenir'
+      ? changer.variables === 'revenir' ||
+        changer.variables === 'demarrer' ||
+        changer.variables === 'ouvrir'
         ? changer.error.message
         : MESSAGE_CONFLIT_ETAT
       : changer.variables === 'demarrer'
@@ -207,37 +191,53 @@ function EtapeCourante({ edition, token }: { edition: Edition; token: string }) 
       </p>
 
       {phase === 'PREPARATION' && <EtatPreparation edition={edition} token={token} />}
-      {avecCandidatures && etat && (
-        <EtatCandidaturesListe etat={etat} edition={edition} cloturee={phase === 'CLOTUREE'} />
+      {phase === 'INSCRIPTIONS_OUVERTES' && etat && (
+        <EtatCandidaturesListe etat={etat} edition={edition} />
       )}
+      {/* Check-list ordonnée jusqu'à la publication du planning (spec cloture-2 §3) :
+          remplace l'état des lieux et le lien « Préparer la nouvelle saison ». */}
+      {phase === 'CLOTUREE' && <ChecklistCloture editionId={edition.id} token={token} />}
 
       {phase === 'TOURNOI_DEMARRE' ? (
         <NouvelleSaisonPanel token={token} editionActiveId={edition.id} />
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          {actions.map((a) =>
-            a.principale ? (
-              <button
-                key={a.action}
-                type="button"
-                onClick={() => declencher(a)}
-                disabled={changer.isPending}
-                className={`${
-                  a.confirmation === 'forte'
-                    ? 'bg-amber-500 hover:bg-amber-400'
-                    : 'bg-emerald-500 hover:bg-emerald-400'
-                } disabled:opacity-50 rounded-lg px-4 py-2 text-sm font-semibold text-slate-950 transition`}
-              >
-                {a.libelle}
-              </button>
+          {actions.map((a) => {
+            const motif = motifAction(a);
+            const idMotif = `motif-${a.action}`;
+            return a.principale ? (
+              <span key={a.action} className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => declencher(a)}
+                  disabled={changer.isPending || motif !== null}
+                  aria-describedby={motif ? idMotif : undefined}
+                  className={`${
+                    a.confirmation === 'forte'
+                      ? 'bg-amber-500 hover:bg-amber-400'
+                      : 'bg-emerald-500 hover:bg-emerald-400'
+                  } disabled:opacity-50 rounded-lg px-4 py-2 text-sm font-semibold text-slate-950 transition`}
+                >
+                  {a.libelle}
+                </button>
+                {motif && (
+                  <span id={idMotif} className="text-xs text-slate-500">
+                    {motif}
+                  </span>
+                )}
+              </span>
             ) : (
               <span key={a.action} className="flex flex-col gap-1">
                 <button
                   type="button"
                   onClick={() => declencher(a)}
-                  disabled={changer.isPending || (a.action === 'revenir' && retourBloque)}
+                  disabled={changer.isPending || (a.action === 'revenir' && retourBloque) || motif !== null}
                   aria-describedby={
-                    a.action === 'revenir' && retourBloque ? 'motif-retour-preparation' : undefined
+                    a.action === 'revenir' && retourBloque
+                      ? 'motif-retour-preparation'
+                      : motif
+                        ? idMotif
+                        : undefined
                   }
                   className="text-left text-sm text-slate-300 hover:text-white underline disabled:opacity-50 disabled:no-underline"
                 >
@@ -248,9 +248,14 @@ function EtapeCourante({ edition, token }: { edition: Edition; token: string }) 
                     {MESSAGE_RETOUR_AVEC_CANDIDATURES}
                   </span>
                 )}
+                {motif && (
+                  <span id={idMotif} className="text-xs text-slate-500">
+                    {motif}
+                  </span>
+                )}
               </span>
-            ),
-          )}
+            );
+          })}
           {phase === 'PREPARATION' && (
             <>
               <Link to="/admin/parametres-inscription" className="text-sm text-emerald-400 hover:text-emerald-300 underline">
@@ -288,7 +293,7 @@ function EtapeCourante({ edition, token }: { edition: Edition; token: string }) 
       {aConfirmer?.action === 'ouvrir' && (
         <ConfirmModal
           title="Rouvrir les inscriptions ?"
-          message="Les onglets Planning et Équipes disparaîtront temporairement."
+          message="Les équipes pourront de nouveau candidater jusqu'à la prochaine clôture."
           confirmingLabel="Ouverture…"
           onClose={() => setAConfirmer(null)}
           onConfirm={() => lancer(aConfirmer)}

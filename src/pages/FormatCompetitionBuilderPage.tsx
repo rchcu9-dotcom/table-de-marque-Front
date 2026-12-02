@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useInscriptionSession } from '../hooks/useInscriptionSession';
 import { useEditionEnPreparation } from '../hooks/useEditionEnPreparation';
 import {
@@ -15,7 +15,13 @@ import {
   useMarquerElimine,
   useReinitialiserLien,
   useGenererPreset,
+  useAssocierPhaseJour,
+  useDissocierPhaseJour,
+  useModifierToursPhaseJour,
 } from '../hooks/useFormatGraphe';
+import { useEditionJours } from '../hooks/useEditionJours';
+import PhaseJoursPanel from '../components/format/PhaseJoursPanel';
+import { useAffecterEquipePlace, useEquipesCandidates } from '../hooks/useTiragePoules';
 import FormatGrapheCanvas from '../components/format/FormatGrapheCanvas';
 import Spinner from '../components/ds/Spinner';
 import BandeauVerrou from '../components/admin/BandeauVerrou';
@@ -42,7 +48,7 @@ export default function FormatCompetitionBuilderPage() {
     : (editionEnPreparation ?? edition);
   const editionId = editionCible?.id;
   // Formule sportive figée au lancement du tournoi (règle appliquée aussi côté back, 409).
-  const formuleFigee = !!editionCible && !formuleSportiveModifiable(editionCible.etape);
+  const formuleFigee = !!editionCible && !formuleSportiveModifiable(editionCible.etape, editionCible.affichagePlanningPublic === true);
   const readOnly = consultationEditionDemarree || formuleFigee;
 
   const {
@@ -65,6 +71,16 @@ export default function FormatCompetitionBuilderPage() {
   const marquerElimine = useMarquerElimine(mutationOpts.editionId, mutationOpts.token);
   const reinitialiserLien = useReinitialiserLien(mutationOpts.editionId, mutationOpts.token);
   const genererPreset = useGenererPreset(mutationOpts.editionId, mutationOpts.token);
+  const affecterEquipe = useAffecterEquipePlace(mutationOpts.editionId, mutationOpts.token);
+  const { data: equipesCandidates } = useEquipesCandidates(editionId, token);
+  // Jours des phases et tours par jour (spec planning-phase-sur-plusieurs-jours, P11).
+  const { data: jours } = useEditionJours(editionId, token);
+  const associerPhaseJour = useAssocierPhaseJour(mutationOpts.editionId, mutationOpts.token);
+  const dissocierPhaseJour = useDissocierPhaseJour(mutationOpts.editionId, mutationOpts.token);
+  const modifierToursPhaseJour = useModifierToursPhaseJour(
+    mutationOpts.editionId,
+    mutationOpts.token,
+  );
   const conflit = useConflitVerrou([
     creerPhase.error,
     modifierPhase.error,
@@ -78,6 +94,10 @@ export default function FormatCompetitionBuilderPage() {
     marquerElimine.error,
     reinitialiserLien.error,
     genererPreset.error,
+    affecterEquipe.error,
+    associerPhaseJour.error,
+    dissocierPhaseJour.error,
+    modifierToursPhaseJour.error,
   ]);
 
   const isLoading =
@@ -92,7 +112,18 @@ export default function FormatCompetitionBuilderPage() {
     definirLien.isPending ||
     marquerElimine.isPending ||
     reinitialiserLien.isPending ||
-    genererPreset.isPending;
+    genererPreset.isPending ||
+    affecterEquipe.isPending ||
+    associerPhaseJour.isPending ||
+    dissocierPhaseJour.isPending ||
+    modifierToursPhaseJour.isPending;
+  // Erreur d'affectation hors verrou (équipe déjà placée, place non affectable…).
+  const erreurAffectation =
+    affecterEquipe.error && affecterEquipe.error !== conflit
+      ? affecterEquipe.error instanceof Error
+        ? affecterEquipe.error.message
+        : "Affectation impossible."
+      : null;
 
   if (sessionLoading) {
     return (
@@ -120,9 +151,21 @@ export default function FormatCompetitionBuilderPage() {
           { label: 'Format de competition' },
         ]}
       />
-      <h1 className="text-slate-100 text-xl font-bold">
-        Constructeur de format de competition
-      </h1>
+      <div className="flex items-baseline gap-4 flex-wrap">
+        <h1 className="text-slate-100 text-xl font-bold">
+          Constructeur de format de competition
+        </h1>
+        <Link
+          to={
+            consultationEditionDemarree
+              ? '/admin/format-competition/tirage?edition=demarree'
+              : '/admin/format-competition/tirage'
+          }
+          className="text-sm text-blue-400 hover:text-blue-300"
+        >
+          Tirage des poules →
+        </Link>
+      </div>
 
       {formuleFigee ? (
         <BandeauVerrou message={MESSAGE_FORMULE_FIGEE} />
@@ -138,6 +181,12 @@ export default function FormatCompetitionBuilderPage() {
       {conflit && !formuleFigee && (
         <p role="alert" className="text-sm text-red-400">
           {conflit.message}
+        </p>
+      )}
+
+      {erreurAffectation && (
+        <p role="alert" className="text-sm text-red-400">
+          {erreurAffectation}
         </p>
       )}
 
@@ -158,10 +207,26 @@ export default function FormatCompetitionBuilderPage() {
           <span>Chargement…</span>
         </div>
       ) : (
-        // Lecture seule : gel CSS de tout le canevas plutôt que de propager readOnly à
-        // travers FormatGrapheCanvas/PhaseColumn (arbre profond, décision Arch — cf.
-        // track.md) — un canevas figé (pointer-events-none) satisfait "consulter comme
-        // référence" sans réécrire la logique interactive de tous les niveaux imbriqués.
+        <>
+          {/* Panneau hors du canevas gelé : il gère lui-même la lecture seule (P11). */}
+          <PhaseJoursPanel
+            graphe={graphe}
+            jours={jours ?? []}
+            readOnly={readOnly}
+            onAssocier={(phaseId, editionJourId) =>
+              associerPhaseJour.mutate({ phaseId, editionJourId })
+            }
+            onDissocier={(phaseId, editionJourId) =>
+              dissocierPhaseJour.mutate({ phaseId, editionJourId })
+            }
+            onModifierTours={(phaseId, editionJourId, nbTours) =>
+              modifierToursPhaseJour.mutate({ phaseId, editionJourId, nbTours })
+            }
+          />
+          {/* Lecture seule : gel CSS de tout le canevas plutôt que de propager readOnly à
+              travers FormatGrapheCanvas/PhaseColumn (arbre profond, décision Arch — cf.
+              track.md) — un canevas figé (pointer-events-none) satisfait "consulter comme
+              référence" sans réécrire la logique interactive de tous les niveaux imbriqués. */}
         <div
           className={readOnly ? 'pointer-events-none opacity-75 select-none' : undefined}
           aria-disabled={readOnly || undefined}
@@ -205,8 +270,14 @@ export default function FormatCompetitionBuilderPage() {
             onGenererPreset={(payload: GenererPresetPayload) =>
               genererPreset.mutate(payload)
             }
+            equipesCandidates={equipesCandidates ?? []}
+            onAffecterEquipe={(placeId, payload) =>
+              affecterEquipe.mutate({ placeId, payload })
+            }
+            affectationDesactivee={readOnly}
           />
         </div>
+        </>
       )}
     </div>
   );

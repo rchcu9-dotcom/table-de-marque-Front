@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { EditionJour, TypeJournee } from "../../api/parametresSportifs";
+import { combinerDateHeure } from "../../utils/grilleCreneaux";
 
 type Props = {
   jours: EditionJour[];
@@ -24,9 +25,8 @@ function toTimeInput(iso: string): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function combine(date: string, time: string): string {
-  return new Date(`${date}T${time}:00`).toISOString();
-}
+/** Même règle que la grille de créneaux : heure locale → instant ISO. */
+const combine = combinerDateHeure;
 
 const TYPES: TypeJournee[] = ["5V5", "3V3", "MIXTE"];
 

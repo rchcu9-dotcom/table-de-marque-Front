@@ -11,6 +11,7 @@ import AjouterEquipeReferentielPanel from '../components/admin/AjouterEquipeRefe
 import { EquipeNoms } from './inscription/EquipeNoms';
 import PilotageTournoi from '../components/admin/PilotageTournoi';
 import { outilMisEnAvant, type OutilAdmin } from '../utils/editionTransitions';
+import { isTournamentBuilt } from '../utils/inscriptionMenus';
 
 function EquipesDesactiveesPanel({ token }: { token: string }) {
   const { data: equipes, isLoading, isError } = useEquipesReferentielToutes(token);
@@ -64,11 +65,27 @@ function LienOutil({
   to,
   label,
   misEnAvant,
+  indisponible,
 }: {
   to: string;
   label: string;
   misEnAvant: boolean;
+  /** Motif d'indisponibilité : la tuile est alors grisée et non cliquable. */
+  indisponible?: string;
 }) {
+  if (indisponible) {
+    return (
+      <div
+        aria-disabled="true"
+        data-testid="outil-indisponible"
+        className="flex flex-col gap-1 rounded-lg px-4 py-3 text-sm font-semibold text-white bg-slate-800 opacity-50 cursor-not-allowed"
+      >
+        {label}
+        <span className="text-xs font-normal text-slate-400">{indisponible}</span>
+      </div>
+    );
+  }
+
   return (
     <Link
       to={to}
@@ -90,7 +107,7 @@ function LienOutil({
 
 export default function AdminPage() {
   const { token } = useAuth();
-  const { role, edition, isLoading } = useInscriptionSession();
+  const { role, edition, etape, isLoading } = useInscriptionSession();
   const navigate = useNavigate();
   // Dédupliqué avec les autres pages admin via le cache TanStack Query (même
   // queryKey EDITION_EN_PREPARATION_QUERY_KEY).
@@ -129,6 +146,18 @@ export default function AdminPage() {
 
       <div className="border-t border-slate-800 pt-4 mt-2 flex flex-col gap-3">
         <h2 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Outils</h2>
+        {/* Table de marque : suit l'édition ACTIVE (comme l'onglet de navigation),
+            pas l'édition pilotée — elle lit les matchs du tournoi en cours.
+            Jamais « Utile maintenant » : un seul outil mis en avant par étape
+            (outilMisEnAvant), et la tuile n'en fait pas partie. */}
+        <LienOutil
+          to="/table-de-marque"
+          label="Table de marque"
+          misEnAvant={false}
+          indisponible={
+            isTournamentBuilt(etape) ? undefined : 'Disponible quand le tournoi est construit'
+          }
+        />
         <LienOutil
           to="/admin/parametres-inscription"
           label="Paramètres d'inscription"

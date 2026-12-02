@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import {
   usePlanningSimulationState,
   useSimulerPlanning,
-  useAjusterSimulation,
   useConfirmerPlanning,
   useExporterSimulation,
   planningSimulationQueryKey,
@@ -73,33 +72,8 @@ describe("usePlanningSimulation", () => {
     });
   });
 
-  describe("useAjusterSimulation", () => {
-    it("appelle ajusterSimulation avec les paramètres du match et met à jour le cache", async () => {
-      const ajuste = { ...SIMULATION_MOCK, score: { penalty: 5, slack: 0 } };
-      (api.ajusterSimulation as ReturnType<typeof vi.fn>).mockResolvedValue(ajuste);
-
-      const { result } = renderHook(() => useAjusterSimulation(1, "token-1"), {
-        wrapper: makeWrapper(qc),
-      });
-
-      result.current.mutate({
-        simulationId: "sim-1",
-        numMatch: 1,
-        payload: { dureeMin: 30 },
-      });
-
-      await waitFor(() => expect(api.ajusterSimulation).toHaveBeenCalledTimes(1));
-      expect(api.ajusterSimulation).toHaveBeenCalledWith(
-        1,
-        "sim-1",
-        1,
-        { dureeMin: 30 },
-        "token-1",
-      );
-      await waitFor(() => result.current.isSuccess);
-      expect(qc.getQueryData(planningSimulationQueryKey(1))).toEqual(ajuste);
-    });
-  });
+  // useAjusterSimulation remplacé par useAjustementSimulation (spec
+  // planning-violations-4, J11) : voir useAjustementSimulation.test.tsx.
 
   describe("useConfirmerPlanning", () => {
     it("appelle confirmerPlanning et vide le cache de simulation après succès", async () => {

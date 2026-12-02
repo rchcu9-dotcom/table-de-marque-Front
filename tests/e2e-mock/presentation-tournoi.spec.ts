@@ -501,7 +501,8 @@ test.describe("Page Présentation du tournoi — phase autre que Inscription ouv
   let mockHandle: { close: () => Promise<void> } | null = null;
 
   test.beforeAll(async () => {
-    mockHandle = await startMockBack(MOCK_PORT, { editionEtape: "CLOTUREE" });
+    // Spec cloture-2 (C13) : en CLOTUREE, la HomePage n'apparaît qu'une fois le planning publié.
+    mockHandle = await startMockBack(MOCK_PORT, { editionEtape: "CLOTUREE", planningPublie: true });
   });
 
   test.afterAll(async () => {
@@ -515,5 +516,24 @@ test.describe("Page Présentation du tournoi — phase autre que Inscription ouv
 
     await expect(page.getByTestId("home-page")).toBeVisible();
     await expect(page.getByTestId("presentation-page")).toHaveCount(0);
+  });
+});
+
+test.describe("Page Présentation du tournoi — inscriptions clôturées, planning non publié (spec cloture-2, C13)", () => {
+  let mockHandle: { close: () => Promise<void> } | null = null;
+
+  test.beforeAll(async () => {
+    mockHandle = await startMockBack(MOCK_PORT, { editionEtape: "CLOTUREE", planningPublie: false });
+  });
+
+  test.afterAll(async () => {
+    if (mockHandle) await mockHandle.close();
+  });
+
+  test("l'accueil garde la page Présentation tant que le planning n'est pas publié", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page.getByTestId("presentation-page")).toBeVisible();
+    await expect(page.getByTestId("home-page")).toHaveCount(0);
   });
 });

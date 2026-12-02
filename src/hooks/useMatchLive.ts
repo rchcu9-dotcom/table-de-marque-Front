@@ -10,6 +10,8 @@ import {
   supprimerBut,
   ajouterPenalite,
   supprimerPenalite,
+  modifierBut,
+  modifierPenalite,
   type AjouterButPayload,
   type AjouterPenalitePayload,
 } from '../api/tableDeMarque';
@@ -102,5 +104,21 @@ export function useSupprimerPenalite(numMatch: number) {
     numMatch,
     ({ id, token }: { id: number; token: string }) =>
       supprimerPenalite(numMatch, id, token),
+  );
+}
+
+export function useModifierBut(numMatch: number) {
+  return useMatchLiveMutation(
+    numMatch,
+    ({ id, payload, token }: { id: number; payload: AjouterButPayload; token: string }) =>
+      modifierBut(numMatch, id, payload, token),
+  );
+}
+
+export function useModifierPenalite(numMatch: number) {
+  return useMatchLiveMutation(
+    numMatch,
+    ({ id, payload, token }: { id: number; payload: AjouterPenalitePayload; token: string }) =>
+      modifierPenalite(numMatch, id, payload, token),
   );
 }

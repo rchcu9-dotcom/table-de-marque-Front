@@ -54,4 +54,38 @@ describe("PlanningScoreHeader", () => {
     );
     expect(screen.getByText(/Effectif complété par des équipes fictives/)).toBeInTheDocument();
   });
+
+  it("tirage des poules : mentionne les équipes sans fiche saison (créées à la synchronisation)", () => {
+    render(
+      <PlanningScoreHeader
+        simulation={makeSimulation({
+          mode: { parametresParDefautUtilises: [], effectifComplete: false, nbNonSynchronisees: 12 },
+        })}
+      />,
+    );
+    expect(screen.getByTestId("simulation-non-synchronisees")).toHaveTextContent(
+      "12 équipes sans fiche saison, créées à la synchronisation",
+    );
+  });
+
+  it("singulier pour une seule équipe, rien quand toutes sont synchronisées", () => {
+    const { rerender } = render(
+      <PlanningScoreHeader
+        simulation={makeSimulation({
+          mode: { parametresParDefautUtilises: [], effectifComplete: false, nbNonSynchronisees: 1 },
+        })}
+      />,
+    );
+    expect(screen.getByTestId("simulation-non-synchronisees")).toHaveTextContent(
+      "1 équipe sans fiche saison, créée à la synchronisation",
+    );
+    rerender(
+      <PlanningScoreHeader
+        simulation={makeSimulation({
+          mode: { parametresParDefautUtilises: [], effectifComplete: false, nbNonSynchronisees: 0 },
+        })}
+      />,
+    );
+    expect(screen.queryByTestId("simulation-non-synchronisees")).not.toBeInTheDocument();
+  });
 });
