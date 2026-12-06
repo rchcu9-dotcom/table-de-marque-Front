@@ -34,6 +34,17 @@ beforeAll(() => {
   (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView = vi.fn();
 });
 
+// Doubles de la structure publique 2026 et des créneaux publics (lot 2 de la spec planning) : sans eux, ces hooks exigent un QueryClientProvider.
+vi.mock("../../hooks/useCreneauxActivitePublics", async () => {
+  const { useAucunCreneauPublic } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useCreneauxActivitePublics: useAucunCreneauPublic };
+});
+
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { useStructureTournoi2026 } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useStructureTournoi: useStructureTournoi2026 };
+});
+
 vi.mock("../../hooks/useMatches", () => ({
   useMatches: () => ({ data: matches, isLoading: false, isError: false }),
   useMatchesFiltered: () => ({ data: matches, isLoading: false, isError: false }),
@@ -69,7 +80,7 @@ beforeEach(() => {
 const visible = (nom: string) => screen.queryAllByText(nom).length > 0;
 
 describe.each([
-  ["PlanningPage", PlanningPage, /Equipe, poule, competition/],
+  ["PlanningPage", PlanningPage, /Equipe, poule, activité/],
   ["ThreeVThreePage", ThreeVThreePage, /Equipe, poule/],
 ] as const)("%s — recherche insensible aux accents", (_nom, Page, placeholder) => {
   function rendre() {

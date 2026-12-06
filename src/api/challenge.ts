@@ -25,12 +25,21 @@ export type ChallengeAttempt = {
     | { type: "gardien_arret"; tempsMs: number; nbButs: number; tempsTotal: number };
 };
 
+/** Joueur de l'équipe sans résultat sur un atelier J1 de son poste (affiché « Non saisi », jamais classé). */
+export type ChallengeNonSaisi = {
+  joueurId: string;
+  joueurName: string;
+  atelierId: string;
+};
+
 export type ChallengeEquipeResponse = {
   equipeId: string;
   equipeName: string | null;
   jour1: ChallengeAttempt[];
   jour3: ChallengeAttempt[];
   autres: ChallengeAttempt[];
+  /** Optionnel : absent d'un back antérieur au correctif « non saisi ≠ 0 ». */
+  nonSaisis?: ChallengeNonSaisi[];
 };
 
 export type ChallengeAllResponse = {

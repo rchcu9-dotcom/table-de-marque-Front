@@ -36,6 +36,17 @@ beforeAll(() => {
   (HTMLElement.prototype as any).scrollTo = vi.fn();
 });
 
+// Doubles de la structure publique 2026 et des créneaux publics (lot 2 de la spec planning) : sans eux, ces hooks exigent un QueryClientProvider.
+vi.mock("../../hooks/useCreneauxActivitePublics", async () => {
+  const { useAucunCreneauPublic } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useCreneauxActivitePublics: useAucunCreneauPublic };
+});
+
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { useStructureTournoi2026 } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useStructureTournoi: useStructureTournoi2026 };
+});
+
 vi.mock("../../hooks/useMatches", () => ({
   useMatchesFiltered: () => ({ data: matches, isLoading: false, isError: false }),
 }));
@@ -51,6 +62,9 @@ vi.mock("../../hooks/usePartenaires", () => ({
 vi.mock("../../hooks/useClassement", () => ({
   useJ3FinalSquares: () => ({ data: undefined, isLoading: false }),
 }));
+
+// PlanningPage fait défiler jusqu'au prochain match : jsdom n'implémente pas scrollIntoView.
+Element.prototype.scrollIntoView = vi.fn();
 
 describe("PlanningPage", () => {
   it("affiche le header Planning et la liste des matchs", () => {

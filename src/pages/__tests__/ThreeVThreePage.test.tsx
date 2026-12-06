@@ -25,6 +25,12 @@ beforeAll(() => {
   (Element.prototype as any).scrollIntoView = vi.fn();
 });
 
+// Double de la structure publique 2026 (lot 2 de la spec planning) : sans lui, le hook exige un QueryClientProvider.
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { useStructureTournoi2026 } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useStructureTournoi: useStructureTournoi2026 };
+});
+
 vi.mock("../../hooks/useMatches", () => ({
   useMatchesFiltered: () => ({ data: matches, isLoading: false, isError: false }),
 }));

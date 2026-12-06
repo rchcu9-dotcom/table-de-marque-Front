@@ -24,6 +24,11 @@ import { resolveTeamLabel } from "../utils/amicalTeams";
 import { useInscriptionSession } from "../hooks/useInscriptionSession";
 import { estOperateur } from "../utils/rolesOperateur";
 import { lienTableDeMarque as urlTableDeMarque } from "../utils/lienTableDeMarque";
+import { useStructureTournoi } from "../hooks/useStructureTournoi";
+import { useClassementsGroupes } from "../hooks/useClassementsGroupes";
+import type { GroupeStructure } from "../api/tournoi";
+import { estGroupePoule, libelleNature, libellePlaces } from "../utils/tableau5v5";
+import BadgeNature from "../components/tournoi5v5/BadgeNature";
 
 const compIcon: Record<string, string> = {
   "5v5": icon5v5,
@@ -128,10 +133,29 @@ export default function MatchDetailPage() {
     estOperateur(role) && numMatch !== undefined && competitionType !== "challenge"
       ? urlTableDeMarque(numMatch)
       : null;
-  const isJ3FiveV5 = competitionType === "5v5" && data?.jour === "J3";
+  // Spec tournoi-5v5-selon-formule-sportive (A12) : match rattaché à un groupe du graphe.
+  const { data: structure } = useStructureTournoi();
+  const groupeIdMatch = data?.groupeId ?? null;
+  const groupeGraphe = React.useMemo<GroupeStructure | null>(() => {
+    if (groupeIdMatch == null || !structure) return null;
+    for (const phase of structure.phases) {
+      const g = phase.groupes.find((x) => x.id === groupeIdMatch);
+      if (g) return g;
+    }
+    return null;
+  }, [groupeIdMatch, structure]);
+  const groupePoule = groupeGraphe != null && estGroupePoule(groupeGraphe);
+  const { data: classementsGroupes, isLoading: isClassementsGroupesLoading } = useClassementsGroupes({
+    enabled: groupePoule,
+  });
+  const classementGroupe = React.useMemo(
+    () => (groupeGraphe ? (classementsGroupes ?? []).find((c) => c.groupeId === groupeGraphe.id) ?? null : null),
+    [classementsGroupes, groupeGraphe],
+  );
+  const isJ3FiveV5 = !groupeGraphe && competitionType === "5v5" && data?.jour === "J3";
   const classementKey = React.useMemo(
-    () => (isJ3FiveV5 ? "" : (data?.pouleCode || data?.pouleName || "").trim()),
-    [data, isJ3FiveV5],
+    () => (isJ3FiveV5 || groupeGraphe ? "" : (data?.pouleCode || data?.pouleName || "").trim()),
+    [data, isJ3FiveV5, groupeGraphe],
   );
   const {
     data: classement,
@@ -146,11 +170,19 @@ export default function MatchDetailPage() {
 
   const pouleKey = (data?.pouleName || data?.pouleCode || "").trim().toLowerCase();
   const pouleMatches = React.useMemo(() => {
-    if (!allMatches || !pouleKey) return [];
+    if (!allMatches) return [];
+    // A12 : groupe du graphe → matchs du même groupe (un match unique n'a pas de « poule »).
+    if (groupeGraphe) {
+      if (!groupePoule) return [];
+      return [...allMatches]
+        .filter((m) => m.groupeId === groupeGraphe.id)
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    }
+    if (!pouleKey) return [];
     return [...allMatches]
       .filter((m) => (m.pouleName || m.pouleCode || "").trim().toLowerCase() === pouleKey)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [allMatches, pouleKey]);
+  }, [allMatches, pouleKey, groupeGraphe, groupePoule]);
   const currentJ3Square = React.useMemo(() => {
     if (!isJ3FiveV5 || !data) return null;
     const squares = j3FinalSquares?.carres ?? [];
@@ -240,7 +272,8 @@ export default function MatchDetailPage() {
       deleted: "muted",
     };
   const competitionIcon = compIcon[competitionType] ?? icon5v5;
-  const hasClassement = competitionType === "5v5";
+  const hasClassement = competitionType === "5v5" && !groupeGraphe;
+  const placesGroupe = groupeGraphe ? libellePlaces(groupeGraphe) : null;
   const teamALabel = resolveTeamLabel(data.teamA, data.date, data.jour);
   const teamBLabel = resolveTeamLabel(data.teamB, data.date, data.jour);
   const contextLabel = isJ3FiveV5
@@ -410,6 +443,72 @@ export default function MatchDetailPage() {
                 onSelect={(targetId) => navigate(`/matches/${targetId}`)}
               />
             </div>
+          </div>
+        </Card>
+      )}
+
+      {groupeGraphe && (
+        <Card data-testid="classement-section">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-base font-semibold text-slate-100">
+                <img src={competitionIcon} alt={data.competitionType ?? "5v5"} className="h-6 w-6 rounded-md bg-slate-800 object-cover" />
+                <span>{groupePoule ? "Classement du groupe" : groupeGraphe.nom}</span>
+              </div>
+              <BadgeNature nature={groupeGraphe.nature} libelle={libelleNature(groupeGraphe.nature, groupeGraphe.formule)} />
+            </div>
+            <div className="text-sm text-slate-300">
+              {groupePoule ? (
+                <PouleLabel
+                  label={groupeGraphe.code ? buildNamingTitle(groupeGraphe.code, groupeGraphe.nom, namingPartners) : groupeGraphe.nom}
+                  partner={groupeGraphe.code ? getNamingPartnerForCode(groupeGraphe.code, namingPartners) : null}
+                />
+              ) : null}
+              {data.phaseNom && <div className="text-xs text-slate-400">{data.phaseNom}</div>}
+              {placesGroupe && <div className="text-xs text-slate-400" data-testid="groupe-places">{placesGroupe}</div>}
+            </div>
+            {groupePoule && isClassementsGroupesLoading && (
+              <div className="flex items-center gap-2 text-slate-300 text-sm">
+                <Spinner />
+                <span>Chargement du classement...</span>
+              </div>
+            )}
+            {groupePoule && classementGroupe && classementGroupe.equipes.length > 0 && (
+              <DataTable
+                items={classementGroupe.equipes.map((e) => ({
+                  ...e,
+                  cle: `${e.equipeId ?? "attente"}-${e.nom}`,
+                  pos: e.enAttente ? "–" : String(e.rang),
+                }))}
+                columns={[
+                  { key: "pos", label: "Pos" },
+                  {
+                    key: "nom",
+                    label: "Equipe",
+                    render: (_value, item) =>
+                      item.enAttente ? (
+                        <span className="flex items-center gap-2 text-slate-400 italic">
+                          <HexBadge name={item.nom} size={24} />
+                          {item.nom}
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => navigate(`/teams/${encodeURIComponent(item.nom)}`)}
+                          className="flex items-center gap-3 hover:underline transition text-left"
+                        >
+                          <HexBadge name={item.nom} imageUrl={item.logoUrl ?? undefined} size={24} />
+                          <span>{item.nom}</span>
+                        </button>
+                      ),
+                  },
+                  { key: "points", label: "Pts" },
+                  { key: "victoires", label: "V" },
+                  { key: "nuls", label: "N" },
+                  { key: "defaites", label: "D" },
+                  { key: "diff", label: "Diff." },
+                ]}
+              />
+            )}
           </div>
         </Card>
       )}

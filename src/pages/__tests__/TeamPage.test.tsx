@@ -5,6 +5,26 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { Match } from "../../api/match";
 import type { MealsResponse } from "../../api/meals";
 
+// Carte « Activités » (spec planning §2.6) : créneaux publics, dont un d'une autre équipe.
+const CRENEAUX_PUBLICS = {
+  data: [
+    { id: 1, activiteId: 1, activiteLabel: "Repas", jour: "J1", debut: "2026-05-23T12:30:00+02:00", fin: "2026-05-23T13:10:00+02:00", equipeId: 1, equipeNom: "Rennes" },
+    { id: 2, activiteId: 2, activiteLabel: "Challenge", jour: "J2", debut: "2026-05-24T09:00:00+02:00", fin: "2026-05-24T09:40:00+02:00", equipeId: 1, equipeNom: "rennes " },
+    { id: 3, activiteId: 1, activiteLabel: "Repas", jour: "J3", debut: "2026-05-25T12:10:00+02:00", fin: "2026-05-25T12:50:00+02:00", equipeId: 2, equipeNom: "Paris" },
+  ],
+  isLoading: false,
+  isError: false,
+};
+vi.mock("../../hooks/useCreneauxActivitePublics", () => ({
+  useCreneauxActivitePublics: () => CRENEAUX_PUBLICS,
+}));
+
+// Double de la structure publique 2026 (lot 2 de la spec planning) : sans lui, le hook exige un QueryClientProvider.
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { useStructureTournoi2026 } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useStructureTournoi: useStructureTournoi2026 };
+});
+
 vi.mock("../../api/env", () => ({
   getApiBaseUrl: () => "http://localhost:3000",
 }));
@@ -403,7 +423,9 @@ describe("TeamPage", () => {
     expect(screen.getByTestId("team-classement-j1")).toBeInTheDocument();
   });
 
-  it("affiche les repas autorises en fusionnant les donnees equipe et meals.days", () => {
+  // Ex-« repas autorisés » (colonnes repasSamedi/Dimanche/Lundi + meals.days) : remplacé par la
+  // carte « Activités » lue dans les créneaux publics (spec planning §2.6, CA13).
+  it("carte Activités : créneaux de l'équipe (nom normalisé), jour libellé par la structure", () => {
     render(
       <MemoryRouter initialEntries={["/teams/Rennes"]}>
         <Routes>
@@ -412,13 +434,15 @@ describe("TeamPage", () => {
       </MemoryRouter>,
     );
 
-    const repasCard = screen.getByTestId("team-meals");
-    expect(within(repasCard).getByText("Samedi")).toBeInTheDocument();
-    expect(within(repasCard).getByText("Dimanche")).toBeInTheDocument();
-    expect(within(repasCard).getByText("Lundi")).toBeInTheDocument();
-    expect(within(repasCard).getByText(/12:30/)).toBeInTheDocument();
-    expect(within(repasCard).getByText(/12:45/)).toBeInTheDocument();
-    expect(within(repasCard).getByText(/12:10/)).toBeInTheDocument();
+    const carte = screen.getByTestId("team-meals");
+    expect(within(carte).getByText("Activités")).toBeInTheDocument();
+    const lignes = within(carte).getAllByTestId("team-activite");
+    expect(lignes).toHaveLength(2);
+    expect(lignes[0]).toHaveTextContent("Samedi · Repas");
+    expect(lignes[0]).toHaveTextContent(/12:30.*13:10/);
+    expect(lignes[1]).toHaveTextContent("Dimanche · Challenge");
+    // Le créneau de Paris (lundi) n'apparaît pas.
+    expect(within(carte).queryByText(/Lundi/)).not.toBeInTheDocument();
   });
 
   it("affiche le teaser de l'équipe dans le bloc correspondant", () => {

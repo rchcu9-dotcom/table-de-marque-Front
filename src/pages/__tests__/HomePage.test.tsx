@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { Match } from "../../api/match";
 import type { ChallengeJ1MomentumEntry, ChallengeVitesseJ3Response } from "../../api/challenge";
+import type { CreneauActivitePublic } from "../../api/tournoi";
+import { jour, structure } from "../../utils/__tests__/tournoi5v5.fixture";
 
 let HomePage: typeof import("../HomePage").default;
 let mockMatches: Match[] = [];
@@ -20,6 +22,27 @@ let mockSelectedTeam: {
   setSelectedTeam: ReturnType<typeof vi.fn>;
   toggleMuted: ReturnType<typeof vi.fn>;
 };
+
+// Spec dans-le-planning-on-ne-voit-pas-les-challenges-ni-les-repas- §2.6 (CA14) : le jour affiché
+// pour l'équipe suivie vient de `structure.jours`, la « Prochaine activité » des créneaux publics.
+// Jours alignés sur les dates des matchs de ce fichier (17–19 janvier 2026).
+const STRUCTURE_JANVIER = structure({
+  jours: [
+    jour("J1", 1, "2026-01-17", "Samedi"),
+    jour("J2", 2, "2026-01-18", "Dimanche"),
+    jour("J3", 3, "2026-01-19", "Lundi"),
+  ],
+  competitions: [{ type: "5v5", dureeMatchMin: 20, dureeMatchFinaleMin: 25, jours: ["J1", "J2", "J3"] }],
+});
+let mockCreneaux: CreneauActivitePublic[] = [];
+
+vi.mock("../../hooks/useStructureTournoi", () => ({
+  useStructureTournoi: () => ({ data: STRUCTURE_JANVIER, isLoading: false, isError: false }),
+}));
+
+vi.mock("../../hooks/useCreneauxActivitePublics", () => ({
+  useCreneauxActivitePublics: () => ({ data: mockCreneaux, isLoading: false, isError: false }),
+}));
 
 vi.mock("../../api/match", () => ({
   fetchMatches: vi.fn(() => Promise.resolve(mockMatches)),
@@ -130,6 +153,7 @@ function getSelectedTeamButton(label: "Samedi" | "Dimanche" | "Lundi") {
 beforeEach(() => {
   mockNavigate.mockReset();
   mockMeals = { mealOfDay: null };
+  mockCreneaux = [];
   mockChallengeJ1Momentum = [];
   mockChallengeVitesseJ3 = null;
   mockSelectedTeam = {
@@ -686,32 +710,41 @@ describe("HomePage dynamique", () => {
     });
   });
 
-  it("affiche l'heure du repas du jour depuis /meals", async () => {
+  // Ex-« Repas du jour » (/meals) : remplacé par la prochaine activité lue dans les créneaux publics (§2.6).
+  it("affiche la prochaine activité de l'équipe suivie depuis les créneaux publics", async () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
       toggleMuted: vi.fn(),
     };
-    mockMeals = { mealOfDay: { dateTime: "2026-01-17T12:30:00" } };
+    mockCreneaux = [
+      { id: 1, activiteId: 1, activiteLabel: "Repas", jour: "J1", debut: "2026-01-17T12:30:00+01:00", fin: "2026-01-17T13:10:00+01:00", equipeId: 1, equipeNom: "Rennes" },
+      { id: 2, activiteId: 2, activiteLabel: "Challenge", jour: "J1", debut: "2026-01-17T16:00:00+01:00", fin: "2026-01-17T16:30:00+01:00", equipeId: 1, equipeNom: "Rennes" },
+      { id: 3, activiteId: 1, activiteLabel: "Repas", jour: "J1", debut: "2026-01-17T15:00:00+01:00", fin: "2026-01-17T15:40:00+01:00", equipeId: 2, equipeNom: "Paris" },
+    ];
 
+    // 15:30 à Paris : le repas de Rennes est passé, son challenge est à venir.
     await renderHome("2026-01-17T14:30:00Z");
 
-    expect(screen.getByText("Repas du jour")).toBeInTheDocument();
-    expect(screen.getByText(/12:30/)).toBeInTheDocument();
+    const bloc = screen.getByTestId("home-today-activite");
+    expect(bloc).toHaveTextContent("Prochaine activité");
+    expect(bloc).toHaveTextContent("Samedi · Challenge");
+    expect(bloc).toHaveTextContent(/16:00.*16:30/);
   });
 
-  it("affiche le fallback repas si dateTime est null", async () => {
+  it("sans créneau pour l'équipe suivie : « Aucune activité planifiée »", async () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
       toggleMuted: vi.fn(),
     };
-    mockMeals = { mealOfDay: { dateTime: null, message: "Repas indisponible" } };
+    mockCreneaux = [
+      { id: 3, activiteId: 1, activiteLabel: "Repas", jour: "J1", debut: "2026-01-17T15:00:00+01:00", fin: "2026-01-17T15:40:00+01:00", equipeId: 2, equipeNom: "Paris" },
+    ];
 
     await renderHome("2026-01-17T14:30:00Z");
 
-    expect(screen.getByText("Repas du jour")).toBeInTheDocument();
-    expect(screen.getByText(/Repas indisponible/i)).toBeInTheDocument();
+    expect(screen.getByTestId("home-today-activite")).toHaveTextContent("Aucune activité planifiée");
   });
 
   it("affiche le fallback hero quand il n'y a pas de match en cours", async () => {

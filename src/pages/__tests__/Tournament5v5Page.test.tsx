@@ -393,6 +393,17 @@ vi.mock("../../hooks/usePartenaires", () => ({
   usePartenaires: () => ({ data: [], isLoading: false }),
 }));
 
+// Fixture 2026 : structure legacy (aucun rattachement match ↔ groupe) → repli legacy (CA9).
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { structure2026Legacy } = await import("../../utils/__tests__/tournoi5v5.fixture");
+  const data = structure2026Legacy();
+  return { useStructureTournoi: () => ({ data, isLoading: false, isError: false }) };
+});
+
+vi.mock("../../hooks/useClassementsGroupes", () => ({
+  useClassementsGroupes: () => ({ data: [], isLoading: false, isError: false }),
+}));
+
 describe("Tournament5v5Page", () => {
   beforeEach(() => {
     resetFixtures();

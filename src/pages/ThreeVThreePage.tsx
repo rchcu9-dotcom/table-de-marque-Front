@@ -8,6 +8,9 @@ import { useMatchesFiltered } from "../hooks/useMatches";
 import { usePartenaires } from "../hooks/usePartenaires";
 import type { Partenaire } from "../api/partenaire";
 import { preparerRecherche } from "../utils/recherche";
+import { useStructureTournoi } from "../hooks/useStructureTournoi";
+import { aCompetition } from "../utils/structureTournoi";
+import CompetitionAbsente from "../components/tournoi/CompetitionAbsente";
 
 function normalize(value?: string | null) {
   return (value ?? "").trim().toLowerCase();
@@ -21,6 +24,7 @@ export default function ThreeVThreePage() {
     teamId: selectedTeam?.id || undefined,
   });
   const { data: partenairesData } = usePartenaires();
+  const { data: structure } = useStructureTournoi();
   const sponsors = React.useMemo(
     () => (partenairesData ?? []).filter((p) => p.logoUrl || p.nom),
     [partenairesData],
@@ -90,6 +94,11 @@ export default function ThreeVThreePage() {
     window.addEventListener("resize", updateLayout);
     return () => window.removeEventListener("resize", updateLayout);
   }, []);
+
+  // Spec §2.5 : accès direct par URL sans 3v3 dans l'édition → état vide explicite.
+  if (structure && !aCompetition(structure, "3v3")) {
+    return <CompetitionAbsente type="3v3" iconUrl={threeV3Icon} />;
+  }
 
   return (
     <div className="fixed inset-0 overflow-hidden">

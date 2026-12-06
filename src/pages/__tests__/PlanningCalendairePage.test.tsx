@@ -137,6 +137,17 @@ const classementsByCode: Record<string, PouleClassement> = {
   },
 };
 
+// Doubles de la structure publique 2026 et des créneaux publics (lot 2 de la spec planning) : sans eux, ces hooks exigent un QueryClientProvider.
+vi.mock("../../hooks/useCreneauxActivitePublics", async () => {
+  const { useAucunCreneauPublic } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useCreneauxActivitePublics: useAucunCreneauPublic };
+});
+
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { useStructureTournoi2026 } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useStructureTournoi: useStructureTournoi2026 };
+});
+
 vi.mock("../../hooks/useMatches", () => ({
   useMatchesFiltered: () => ({ data: matches, isLoading: false, isError: false }),
 }));
@@ -176,7 +187,9 @@ describe("PlanningCalendairePage", () => {
     expect(screen.getByText("Planning calendaire")).toBeInTheDocument();
   });
 
-  it("keeps J1/J2 rows and renders stable J3 trajectory rows", async () => {
+  // Spec planning §2.6 : plus de trajectoires J3 codées en dur (J3_FINAL_SQUARES) ; une ligne par
+  // équipe ou libellé d'attente présent dans les matchs du jour.
+  it("keeps J1/J2 rows and renders J3 rows from the day's matches (placeholders included)", async () => {
     renderPage();
 
     // Today is past tournament dates so default view is J3 — force J1 explicitly
@@ -193,7 +206,9 @@ describe("PlanningCalendairePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lundi" }));
     await waitFor(() => {
       expect(screen.getByText("Perd. G3-H4")).toBeInTheDocument();
-      expect(screen.getByText("Vain. G3-H4")).toBeInTheDocument();
+      expect(screen.getByText("G3")).toBeInTheDocument();
+      expect(screen.getByText("H4")).toBeInTheDocument();
+      expect(screen.queryByText("Vain. G3-H4")).not.toBeInTheDocument();
     });
   });
 });

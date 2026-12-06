@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { tabsConfig } from "./tabsConfig";
 import { useInscriptionSession } from "../../hooks/useInscriptionSession";
 import { getInscriptionMenuItems, getTournamentTabItems } from "../../utils/inscriptionMenus";
+import { useStructureTournoi } from "../../hooks/useStructureTournoi";
 
 type Props = {
   variant: "top" | "bottom";
@@ -12,8 +13,15 @@ export default function Tabs({ variant }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
   const { role, etape, hasDossierAccess, edition } = useInscriptionSession();
+  const { data: structure } = useStructureTournoi();
   const items = [
-    ...getTournamentTabItems(tabsConfig, role, etape, edition?.affichagePlanningPublic === true),
+    ...getTournamentTabItems(
+      tabsConfig,
+      role,
+      etape,
+      edition?.affichagePlanningPublic === true,
+      structure ?? null,
+    ),
     ...getInscriptionMenuItems(role, etape, hasDossierAccess),
   ];
 

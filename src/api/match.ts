@@ -21,6 +21,11 @@ export type Match = {
   phase?: string | null;
   jour?: string | null;
   ecart?: number | null;
+  /** Groupe du format de compétition (spec tournoi-5v5-selon-formule-sportive, A6) ; absent en legacy. */
+  groupeId?: number | null;
+  groupeNom?: string | null;
+  phaseId?: number | null;
+  phaseNom?: string | null;
 };
 
 const API_BASE_URL = getApiBaseUrl();

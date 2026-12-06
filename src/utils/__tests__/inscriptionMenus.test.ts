@@ -207,7 +207,7 @@ describe("getTournamentTabItems", () => {
   ];
 
   it("garde les items non-tournamentContent quels que soient le rôle et l'étape", () => {
-    expect(getTournamentTabItems(items, null, OUVERTES, false).map((i) => i.id)).toContain("home");
+    expect(getTournamentTabItems(items, null, OUVERTES, false, null).map((i) => i.id)).toContain("home");
   });
 
   // Spec `title-connexion-transverse-menu-conditionnel-rle-phase-verro.md` §5 (matrice
@@ -217,18 +217,18 @@ describe("getTournamentTabItems", () => {
   // `erreur-de-spec-il-sagit-dun-accs-depuis-admin-et-pas-plannin.md` (réglages organisateur
   // uniquement via /admin/*, jamais un raccourci depuis Planning).
   it("masque totalement planning pour l'ORGANISATEUR tant que le tournoi n'est pas construit (aucune exception de rôle)", () => {
-    const result = getTournamentTabItems(items, "ORGANISATEUR", OUVERTES, false);
+    const result = getTournamentTabItems(items, "ORGANISATEUR", OUVERTES, false, null);
     expect(result.map((i) => i.id)).toEqual(["home"]);
   });
 
   it("masque totalement planning pour tous les autres rôles tant que le tournoi n'est pas construit", () => {
-    expect(getTournamentTabItems(items, "RESPONSABLE_EQUIPE", OUVERTES, false).map((i) => i.id)).toEqual(["home"]);
-    expect(getTournamentTabItems(items, "TABLE_DE_MARQUE", OUVERTES, false).map((i) => i.id)).toEqual(["home"]);
-    expect(getTournamentTabItems(items, null, OUVERTES, false).map((i) => i.id)).toEqual(["home"]);
+    expect(getTournamentTabItems(items, "RESPONSABLE_EQUIPE", OUVERTES, false, null).map((i) => i.id)).toEqual(["home"]);
+    expect(getTournamentTabItems(items, "TABLE_DE_MARQUE", OUVERTES, false, null).map((i) => i.id)).toEqual(["home"]);
+    expect(getTournamentTabItems(items, null, OUVERTES, false, null).map((i) => i.id)).toEqual(["home"]);
   });
 
   it("affiche tous les items avec le chemin d'origine une fois le planning publié, même pour l'ORGANISATEUR", () => {
-    const result = getTournamentTabItems(items, "ORGANISATEUR", CLOTUREE, true);
+    const result = getTournamentTabItems(items, "ORGANISATEUR", CLOTUREE, true, null);
     expect(result.map((i) => i.id)).toEqual(["home", "planning", "tournament"]);
     expect(result.find((i) => i.id === "planning")?.path).toBe("/planning");
   });
@@ -237,12 +237,12 @@ describe("getTournamentTabItems", () => {
   it.each(["ORGANISATEUR", "RESPONSABLE_EQUIPE", "TABLE_DE_MARQUE", null] as const)(
     "CLOTUREE non publiée : masque les onglets du tournoi (rôle %s)",
     (role) => {
-      expect(getTournamentTabItems(items, role, CLOTUREE, false).map((i) => i.id)).toEqual(["home"]);
+      expect(getTournamentTabItems(items, role, CLOTUREE, false, null).map((i) => i.id)).toEqual(["home"]);
     },
   );
 
   it("TOURNOI_DEMARRE : affiche les onglets, quel que soit le drapeau", () => {
-    expect(getTournamentTabItems(items, null, "TOURNOI_DEMARRE", false).map((i) => i.id)).toEqual([
+    expect(getTournamentTabItems(items, null, "TOURNOI_DEMARRE", false, null).map((i) => i.id)).toEqual([
       "home",
       "planning",
       "tournament",
@@ -250,7 +250,7 @@ describe("getTournamentTabItems", () => {
   });
 
   it("le drapeau seul ne suffit pas hors CLOTUREE / TOURNOI_DEMARRE", () => {
-    expect(getTournamentTabItems(items, null, OUVERTES, true).map((i) => i.id)).toEqual(["home"]);
+    expect(getTournamentTabItems(items, null, OUVERTES, true, null).map((i) => i.id)).toEqual(["home"]);
   });
 });
 

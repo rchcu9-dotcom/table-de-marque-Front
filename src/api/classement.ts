@@ -16,8 +16,11 @@ export type ClassementEquipe = {
   bp: number;
   bc: number;
   diff: number;
+  /** @deprecated Colonne legacy 2026 : lire `GET /tournoi/creneaux-activite` (spec planning challenges/repas §2.6). */
   repasSamedi?: string | null;
+  /** @deprecated Colonne legacy 2026 : lire `GET /tournoi/creneaux-activite` (spec planning challenges/repas §2.6). */
   repasDimanche?: string | null;
+  /** @deprecated Colonne legacy 2026 : lire `GET /tournoi/creneaux-activite` (spec planning challenges/repas §2.6). */
   repasLundi?: string | null;
 };
 

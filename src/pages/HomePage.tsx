@@ -5,7 +5,11 @@ import { useMatches } from "../hooks/useMatches";
 import type { ChallengeJ1MomentumEntry, ChallengeVitesseJ3Response } from "../api/challenge";
 import { useTeams } from "../hooks/useTeams";
 import { useEquipesTournoi } from "../hooks/useEquipesTournoi";
-import { useMeals } from "../hooks/useMeals";
+import { useStructureTournoi } from "../hooks/useStructureTournoi";
+import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
+import type { CreneauActivitePublic, StructureTournoi } from "../api/tournoi";
+import { libelleJour } from "../utils/structureTournoi";
+import { plageHoraire } from "../utils/planningItems";
 import { useChallengeJ1Momentum } from "../hooks/useChallengeJ1Momentum";
 import { useChallengeVitesseJ3 } from "../hooks/useChallengeVitesseJ3";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
@@ -15,7 +19,7 @@ import icon3v3 from "../assets/icons/nav/threev3.png";
 import iconChallenge from "../assets/icons/nav/challenge.png";
 import { getLiveCommentary } from "./utils/homeCommentary";
 import { pickTournamentState, tournamentStateLabel } from "./utils/tournamentState";
-import { deriveTournamentDay as deriveTournamentDayFromMatches, sortedTournamentDateKeys, tournamentDateKey } from "../utils/tournamentDate";
+import { deriveTournamentDay as deriveTournamentDayFromMatches, tournamentDateKey } from "../utils/tournamentDate";
 import { usePartenaires } from "../hooks/usePartenaires";
 import SponsorFooter from "../components/sponsors/SponsorFooter";
 import { resolveTeamLabel } from "../utils/amicalTeams";
@@ -222,14 +226,35 @@ function segmentForTeam(matches: Match[], teamId: string, competitionFilter?: "5
   return { ongoing, lastFinished, nextPlanned };
 }
 
-function getSelectedTeamDayLabel(matches: Match[], now: Date = new Date()) {
-  const [j1Key, j2Key, j3Key] = sortedTournamentDateKeys(matches);
+/**
+ * Libellé du jour affiché pour l'équipe suivie (spec dans-le-planning-on-ne-voit-pas-
+ * les-challenges-ni-les-repas-, §2.6 ; CA14) : jour de `structure.jours` d'aujourd'hui,
+ * sinon le prochain jour de l'édition, sinon le dernier.
+ */
+function getSelectedTeamDayLabel(structure: StructureTournoi | null | undefined, now: Date = new Date()) {
+  const jours = structure?.jours ?? [];
+  if (jours.length === 0) return "";
   const todayKey = tournamentDateKey(now);
+  const jour = jours.find((j) => j.date >= todayKey) ?? jours[jours.length - 1];
+  return jour.libelle;
+}
 
-  if (j1Key && todayKey <= j1Key) return "Samedi";
-  if (j2Key && todayKey <= j2Key) return "Dimanche";
-  if (j3Key) return "Lundi";
-  return "Samedi";
+/**
+ * Prochaine activité (repas, challenge…) de l'équipe suivie, lue dans les créneaux
+ * publics (`/tournoi/creneaux-activite`) à la place de `/meals` et des colonnes
+ * legacy `repasSamedi/Dimanche/Lundi` : en cours ou à venir, sinon la dernière.
+ */
+function prochaineActivite(
+  creneaux: CreneauActivitePublic[],
+  teamName: string,
+  now: Date = new Date(),
+): CreneauActivitePublic | null {
+  const needle = teamName.trim().toLowerCase();
+  const equipe = creneaux
+    .filter((c) => c.equipeNom.trim().toLowerCase() === needle)
+    .sort((a, b) => new Date(a.debut).getTime() - new Date(b.debut).getTime());
+  if (equipe.length === 0) return null;
+  return equipe.find((c) => new Date(c.fin).getTime() >= now.getTime()) ?? equipe[equipe.length - 1];
 }
 
 function CompactLine({
@@ -318,7 +343,7 @@ function TodayBlock({
   onSelect,
   smallGlaceLabel,
   smallGlaceType,
-  mealOfDay,
+  activite,
 }: {
   matches: Match[];
   selectedTeamId: string;
@@ -326,7 +351,7 @@ function TodayBlock({
   onSelect: (id: string) => void;
   smallGlaceLabel: string;
   smallGlaceType: "3v3" | "challenge";
-  mealOfDay?: { dateTime: string | null; message?: string | null } | null;
+  activite?: { libelle: string; horaire: string } | null;
 }) {
   const segments5v5 = segmentForTeam(matches, selectedTeamId, "5v5");
   const segmentsAlt = segmentForTeam(matches, selectedTeamId, smallGlaceType);
@@ -373,15 +398,6 @@ function TodayBlock({
     </div>
   );
 
-  const mealLabel = (() => {
-    if (mealOfDay?.dateTime) {
-      return new Date(mealOfDay.dateTime).toLocaleTimeString("fr-FR", {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    }
-    return mealOfDay?.message ?? "Repas indisponible";
-  })();
 
   return (
     <div className="space-y-3" data-testid="home-today">
@@ -401,9 +417,18 @@ function TodayBlock({
       </div>
       {altCard}
       <div className="grid gap-2">
-        <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 flex items-center justify-between">
-          <span className="text-xs uppercase text-slate-400">Repas du jour</span>
-          <span className="font-semibold">{mealLabel}</span>
+        <div
+          className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 flex items-center justify-between gap-3"
+          data-testid="home-today-activite"
+        >
+          <span className="text-xs uppercase text-slate-400">Prochaine activité</span>
+          {activite ? (
+            <span className="font-semibold text-right">
+              {activite.libelle} · {activite.horaire}
+            </span>
+          ) : (
+            <span className="text-slate-300">Aucune activité planifiée</span>
+          )}
         </div>
       </div>
     </div>
@@ -736,7 +761,8 @@ export default function HomePage() {
   }, []);
   const { data: challengeJ1Momentum } = useChallengeJ1Momentum();
   const { data: challengeVitesseJ3 } = useChallengeVitesseJ3();
-  const { data: meals } = useMeals();
+  const { data: structure } = useStructureTournoi();
+  const { data: creneauxPublics } = useCreneauxActivitePublics();
   const [layout, setLayout] = React.useState<{ topOffset: number; paddingTop: number }>({
     topOffset: 64,
     paddingTop: 320,
@@ -797,18 +823,18 @@ export default function HomePage() {
   const state = React.useMemo(() => pickTournamentState(matches5v5), [matches5v5]);
   const tournamentDay = React.useMemo(() => deriveTournamentDayFromMatches(matches), [matches]);
   const selectedTeamDayLabel = React.useMemo(
-    () => getSelectedTeamDayLabel(matches),
-    [matches],
+    () => getSelectedTeamDayLabel(structure),
+    [structure],
   );
-  const teamMealOfDay = React.useMemo(() => {
-    if (!selectedTeam) return meals?.mealOfDay ?? null;
-    const teamData = (teams ?? []).find(
-      (t) => t.id === selectedTeam.id || t.name === selectedTeam.name,
-    );
-    const repasTime = tournamentDay === 3 ? teamData?.repasLundi : tournamentDay === 2 ? teamData?.repasDimanche : teamData?.repasSamedi;
-    if (repasTime) return { dateTime: repasTime, message: null };
-    return meals?.mealOfDay ?? null;
-  }, [selectedTeam, teams, tournamentDay, meals]);
+  const teamActivite = React.useMemo(() => {
+    if (!selectedTeam) return null;
+    const c = prochaineActivite(creneauxPublics ?? [], selectedTeam.name);
+    if (!c) return null;
+    return {
+      libelle: `${libelleJour(structure, c.jour)} · ${c.activiteLabel}`,
+      horaire: plageHoraire(c.debut, c.fin),
+    };
+  }, [selectedTeam, creneauxPublics, structure]);
   const all3v3Finished = React.useMemo(() => {
     const threeVThree = matches.filter((m) => m.competitionType === "3v3");
     return threeVThree.length > 0 && threeVThree.every((m) => m.status === "finished");
@@ -1037,8 +1063,7 @@ const afterFocusSmallGlace = React.useMemo(
     selectedTeam?.id,
     selectedTeam?.name,
     selectedTeam?.logoUrl,
-    meals?.mealOfDay?.dateTime,
-    meals?.mealOfDay?.message,
+    teamActivite?.libelle,
   ]);
 
   return (
@@ -1176,7 +1201,7 @@ const afterFocusSmallGlace = React.useMemo(
             onSelect={(id) => navigate(resolveMatchRoute(id))}
             smallGlaceLabel={smallGlaceLabelValue}
             smallGlaceType={smallGlaceType}
-            mealOfDay={teamMealOfDay}
+            activite={teamActivite}
           />
         </section>
       )}

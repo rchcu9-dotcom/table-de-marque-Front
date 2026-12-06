@@ -39,6 +39,13 @@ export type MockBackOptions = {
    * par équipe et par poule comme le vrai back. Sans cette option : 404.
    */
   teams?: unknown[];
+  /**
+   * Challenge (spec challenge-joueurs-sans-saisie-affiches-comme-resultats) :
+   * `equipes[id]` = corps de GET /challenge/equipes/:id (404 si absent) ; `all` = corps de
+   * GET /challenge/all (défaut : vide). j1/momentum, vitesse/j3, gardien/j3 et classement-global
+   * renvoient des réponses vides. Sans cette option : 404 sur /challenge/*.
+   */
+  challenge?: { equipes?: Record<string, unknown>; all?: unknown };
   /** Corps renvoyé par GET /presentation. Par défaut : tableau vide. */
   presentationGroupes?: unknown[];
   /**
@@ -130,6 +137,14 @@ export type MockBackOptions = {
    * et le verrou de formule figée (409).
    */
   grille?: MockGrille;
+  /**
+   * Page Tournoi 5v5 pilotée par la formule (spec tournoi-5v5-selon-formule-sportive) :
+   * GET /tournoi/structure renvoie `structure`, GET /tournoi/classements-groupes
+   * `classementsGroupes` (défaut []), GET /tournoi/creneaux-activite []. GET /matches,
+   * /matches/momentum et /matches/:id servent `matches` (filtres `competition` et
+   * `teamId` appliqués comme le back). Sans cette option : comportement inchangé.
+   */
+  tournoi5v5?: { structure: unknown; matches: Match[]; classementsGroupes?: unknown[] };
 };
 
 export type MockGrille = {
@@ -498,6 +513,52 @@ export async function startMockBack(
       res.writeHead(200);
       res.end(JSON.stringify(options.teams));
       return;
+    }
+
+    if (options.challenge && req.url?.startsWith("/challenge/") && req.method === "GET") {
+      const chemin = req.url.split("?")[0];
+      const json = (status: number, body: unknown) => {
+        res.setHeader("Content-Type", "application/json");
+        res.writeHead(status);
+        res.end(JSON.stringify(body));
+      };
+      const equipe = /^\/challenge\/equipes\/([^/]+)$/.exec(chemin);
+      if (equipe) {
+        const corps = options.challenge.equipes?.[decodeURIComponent(equipe[1]).toLowerCase()];
+        return corps ? json(200, corps) : json(404, { message: "Not found" });
+      }
+      if (chemin === "/challenge/all") return json(200, options.challenge.all ?? { jour1: [], jour3: [], autres: [] });
+      if (chemin === "/challenge/j1/momentum" || chemin === "/challenge/classement-global") return json(200, []);
+      if (chemin === "/challenge/vitesse/j3" || chemin === "/challenge/gardien/j3") return json(200, { slots: {} });
+      return json(404, { message: "Not found" });
+    }
+
+    if (options.tournoi5v5 && req.method === "GET" && req.url) {
+      const t5 = options.tournoi5v5;
+      const url = new URL(req.url, "http://mock");
+      const json = (status: number, body: unknown) => {
+        res.setHeader("Content-Type", "application/json");
+        res.writeHead(status);
+        res.end(JSON.stringify(body));
+      };
+      const filtrer = () => {
+        const competition = url.searchParams.get("competition");
+        const teamId = url.searchParams.get("teamId")?.trim().toLowerCase();
+        return t5.matches.filter(
+          (m) =>
+            (!competition || (m.competitionType ?? "5v5") === competition) &&
+            (!teamId || m.teamA.toLowerCase() === teamId || m.teamB.toLowerCase() === teamId),
+        );
+      };
+      if (url.pathname === "/tournoi/structure") return json(200, t5.structure);
+      if (url.pathname === "/tournoi/classements-groupes") return json(200, t5.classementsGroupes ?? []);
+      if (url.pathname === "/tournoi/creneaux-activite") return json(200, []);
+      if (url.pathname === "/matches" || url.pathname === "/matches/momentum") return json(200, filtrer());
+      const unMatch = /^\/matches\/([^/]+)$/.exec(url.pathname);
+      if (unMatch && unMatch[1] !== "stream") {
+        const m = t5.matches.find((x) => x.id === decodeURIComponent(unMatch[1]));
+        return m ? json(200, m) : json(404, { message: "Not found" });
+      }
     }
 
     if (req.url === "/matches" && req.method === "GET") {

@@ -268,6 +268,15 @@ describe("ChecklistCloture — resynchroniser (ligne 4)", () => {
     );
   });
 
+  it("erreur sans message : texte de repli « Action impossible. »", async () => {
+    mockSynchroniser.mockRejectedValue(new Error(""));
+    rendre();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Resynchroniser" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Action impossible.");
+  });
+
   it("échec de la resynchronisation : message du serveur", async () => {
     mockSynchroniser.mockRejectedValue(new ServerError(409, "Les tables du tournoi appartiennent à une autre édition."));
     rendre();
@@ -275,5 +284,59 @@ describe("ChecklistCloture — resynchroniser (ligne 4)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Resynchroniser" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Les tables du tournoi appartiennent à une autre édition.");
+  });
+});
+
+describe("ChecklistCloture — actions longues (synchronisation en cours)", () => {
+  it("resynchronisation en cours : libellé d'attente et « Publier » verrouillé (pas de double action)", async () => {
+    let terminer: (v: unknown) => void = () => {};
+    mockSynchroniser.mockReturnValue(new Promise((r) => (terminer = r)));
+    rendre();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Resynchroniser" }));
+
+    const enCours = await screen.findByRole("button", { name: "Resynchronisation…" });
+    expect(enCours).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publier le planning" })).toBeDisabled();
+
+    terminer({ editionId: 1 });
+    expect(await screen.findByRole("button", { name: "Resynchroniser" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Publier le planning" })).toBeEnabled();
+  });
+
+  it("dépublication en cours : libellé « Dépublication… », bouton verrouillé", async () => {
+    mockFetchEtat.mockResolvedValue(etat({ publie: true }));
+    let terminer: (v: unknown) => void = () => {};
+    mockDepublier.mockReturnValue(new Promise((r) => (terminer = r)));
+    rendre();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Dépublier" }));
+
+    expect(await screen.findByRole("button", { name: "Dépublication…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Resynchroniser" })).toBeDisabled();
+    expect(mockDepublier).toHaveBeenCalledTimes(1);
+
+    mockFetchEtat.mockResolvedValue(etat());
+    terminer(etat());
+    expect(await screen.findByRole("button", { name: "Publier le planning" })).toBeInTheDocument();
+  });
+
+  it("publication en cours : la fenêtre reste ouverte en attente, un seul appel", async () => {
+    let terminer: (v: unknown) => void = () => {};
+    mockPublier.mockReturnValue(new Promise((r) => (terminer = r)));
+    rendre();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Publier le planning" }));
+    const dialog = screen.getByRole("dialog", { name: "Publier le planning ?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmer" }));
+
+    await waitFor(() => expect(mockPublier).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("dialog", { name: "Publier le planning ?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resynchroniser" })).toBeDisabled();
+
+    mockFetchEtat.mockResolvedValue(etat({ publie: true }));
+    terminer(etat({ publie: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText("Publié")).toBeInTheDocument();
   });
 });

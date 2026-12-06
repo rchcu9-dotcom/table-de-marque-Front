@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { startMockBack, type MockBackHandle, type MockCandidature } from "../mocks/mock-back";
+import { structureGraphe } from "../../src/utils/__tests__/tournoi5v5.fixture";
 
 const MOCK_PORT = 4000;
 
@@ -14,6 +15,8 @@ const CANDIDATURES: MockCandidature[] = [
   { id: 2, equipeNom: "Cormeilles", statut: "DOSSIER_EN_COURS", utilisateurEmail: "b@x.fr", createdAt: "2026-03-02T10:00:00.000Z" },
   { id: 3, equipeNom: "Nantes", statut: "PAIEMENT_ATTENDU", utilisateurEmail: "c@x.fr", createdAt: "2026-03-03T10:00:00.000Z" },
 ];
+
+const STRUCTURE_2027_5V5 = structureGraphe();
 
 test.describe("Pilotage du tournoi depuis l'accueil admin (organisateur)", () => {
   let mock: MockBackHandle;
@@ -31,6 +34,9 @@ test.describe("Pilotage du tournoi depuis l'accueil admin (organisateur)", () =>
       organisateur: true,
       editionEtape: etape,
       candidatures: CANDIDATURES,
+      // Les onglets « Tournoi 5v5 / 3v3 » exigent aussi une compétition dans la structure publique
+      // (spec planning §2.5, Arch D10) : structure 2027 avec du 5v5. Seule la publication décide ici.
+      tournoi5v5: { structure: STRUCTURE_2027_5V5, matches: [] },
       ...autres,
     });
     await page.addInitScript((token) => {

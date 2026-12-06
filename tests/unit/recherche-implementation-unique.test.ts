@@ -30,7 +30,8 @@ const PAGES: [fichier: string, filtres: number][] = [
   ["pages/PlanningPage.tsx", 1],
   ["pages/ThreeVThreePage.tsx", 1],
   ["pages/ChallengePage.tsx", 3],
-  ["pages/ChallengeEquipePage.tsx", 1],
+  // 2 : tentatives + joueurs « Non saisi » (spec challenge-joueurs-sans-saisie-affiches-comme-resultats).
+  ["pages/ChallengeEquipePage.tsx", 2],
   ["pages/ChallengeAtelierPage.tsx", 1],
   ["pages/ChallengeFinaleAtelierGardienPage.tsx", 1],
   ["pages/ChallengeFinaleCombiPage.tsx", 1],

@@ -4,7 +4,7 @@ import { useChallengeByEquipe } from "../hooks/useChallengeByEquipe";
 import { useChallengeJ1Momentum } from "../hooks/useChallengeJ1Momentum";
 import { useChallengeGardienJ3 } from "../hooks/useChallengeGardienJ3";
 import { useTeams } from "../hooks/useTeams";
-import type { ChallengeAttempt as Attempt, GardienJ3Player } from "../api/challenge";
+import type { ChallengeAttempt as Attempt, ChallengeNonSaisi, GardienJ3Player } from "../api/challenge";
 import challengeIcon from "../assets/icons/nav/challenge.png";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { ACCUEIL_CRUMB, CHALLENGE_CRUMB } from "../components/navigation/breadcrumbItems";
@@ -103,6 +103,18 @@ export default function ChallengeEquipePage() {
     };
   }, [data]);
 
+  // Joueurs sans saisie par atelier J1 (non saisi ≠ 0) : affichés « Non saisi », jamais classés.
+  const nonSaisisParAtelier = React.useMemo(() => {
+    const map = new Map<string, ChallengeNonSaisi[]>();
+    (data?.nonSaisis ?? []).forEach((n) => {
+      const bucket = map.get(n.atelierId);
+      if (bucket) bucket.push(n);
+      else map.set(n.atelierId, [n]);
+    });
+    map.forEach((list) => list.sort((a, b) => a.joueurName.localeCompare(b.joueurName, "fr-FR")));
+    return map;
+  }, [data]);
+
   const finalesByRound = React.useMemo(() => {
     const jour3 = data?.jour3 ?? [];
     const byId = (id: string): Attempt[] => jour3.filter((a) => a.atelierId === id);
@@ -170,7 +182,12 @@ export default function ChallengeEquipePage() {
     return "";
   };
 
-  const renderTable = (title: string, attempts: Attempt[], opts?: { highlightTop?: number; hideTitle?: boolean }) => {
+  const renderTable = (
+    title: string,
+    attempts: Attempt[],
+    opts?: { highlightTop?: number; hideTitle?: boolean; nonSaisis?: ChallengeNonSaisi[] },
+  ) => {
+    const nonSaisis = opts?.nonSaisis ?? [];
     const isVitesse = title.toLowerCase().includes("vitesse");
     const isTir = title.toLowerCase().includes("tir");
     const lower = title.toLowerCase();
@@ -219,7 +236,7 @@ export default function ChallengeEquipePage() {
             <span>{title}</span>
           </h2>
         )}
-        {attempts.length === 0 ? (
+        {attempts.length === 0 && nonSaisis.length === 0 ? (
           <p className="text-slate-300 text-xs">Pas de joueur.</p>
         ) : (
           <div className="overflow-auto">
@@ -260,6 +277,15 @@ export default function ChallengeEquipePage() {
                     </tr>
                   );
                 })}
+                {nonSaisis.map((n) => (
+                  <tr
+                    key={`non-saisi-${n.atelierId}-${n.joueurId}`}
+                    data-testid={`challenge-non-saisi-${n.atelierId}-${n.joueurId}`}
+                  >
+                    <td className="py-1 pr-3 text-slate-400">{n.joueurName}</td>
+                    <td className="py-1 text-right text-slate-500 italic">Non saisi</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -276,6 +302,15 @@ export default function ChallengeEquipePage() {
     }
     return filtered;
   };
+
+  const nonSaisisFiltres = (atelierId: string): ChallengeNonSaisi[] => {
+    const list = nonSaisisParAtelier.get(atelierId) ?? [];
+    const correspond = preparerRecherche(searchTerm);
+    return correspond ? list.filter((n) => correspond([n.joueurName])) : list;
+  };
+  const hasGardiensNonSaisis =
+    (nonSaisisParAtelier.get("atelier-gardien-vitesse")?.length ?? 0) > 0 ||
+    (nonSaisisParAtelier.get("atelier-gardien-arret")?.length ?? 0) > 0;
 
   const qfSlices = React.useMemo(() => {
     const slices: Attempt[][] = [];
@@ -524,7 +559,7 @@ export default function ChallengeEquipePage() {
                             <span className="text-sm font-semibold text-white">Atelier Vitesse</span>
                           </div>
                         </div>
-                        {renderTable("Atelier Vitesse", applyFilters(groupByAtelier.jour1.vitesse), { hideTitle: true })}
+                        {renderTable("Atelier Vitesse", applyFilters(groupByAtelier.jour1.vitesse), { hideTitle: true, nonSaisis: nonSaisisFiltres("atelier-vitesse") })}
                       </div>
                     )}
                     {showTir && (
@@ -539,7 +574,7 @@ export default function ChallengeEquipePage() {
                             <span className="text-sm font-semibold text-white">Atelier Tir</span>
                           </div>
                         </div>
-                        {renderTable("Atelier Tir", applyFilters(groupByAtelier.jour1.tir), { hideTitle: true })}
+                        {renderTable("Atelier Tir", applyFilters(groupByAtelier.jour1.tir), { hideTitle: true, nonSaisis: nonSaisisFiltres("atelier-tir") })}
                       </div>
                     )}
                     {showGlisse && (
@@ -554,17 +589,17 @@ export default function ChallengeEquipePage() {
                             <span className="text-sm font-semibold text-white">Atelier Agilite</span>
                           </div>
                         </div>
-                        {renderTable("Atelier Agilite", applyFilters(groupByAtelier.jour1.glisse_crosse), { hideTitle: true })}
+                        {renderTable("Atelier Agilite", applyFilters(groupByAtelier.jour1.glisse_crosse), { hideTitle: true, nonSaisis: nonSaisisFiltres("atelier-glisse") })}
                       </div>
                     )}
                   </div>
 
-                  {(groupByAtelier.jour1.gardien_arret.length > 0 || groupByAtelier.jour1.vitesse.filter((a) => a.atelierId === "atelier-gardien-vitesse").length > 0) && (
+                  {(groupByAtelier.jour1.gardien_arret.length > 0 || groupByAtelier.jour1.vitesse.filter((a) => a.atelierId === "atelier-gardien-vitesse").length > 0 || hasGardiensNonSaisis) && (
                     <section className="space-y-2">
                       <h2 className="text-base font-semibold text-white">Gardiens</h2>
                       <div className="grid gap-3 md:grid-cols-2">
-                        {renderTable("Vitesse Gardien", applyFilters(groupByAtelier.jour1.vitesse.filter((a) => a.atelierId === "atelier-gardien-vitesse")))}
-                        {renderTable("Arrêt Gardien", applyFilters(groupByAtelier.jour1.gardien_arret))}
+                        {renderTable("Vitesse Gardien", applyFilters(groupByAtelier.jour1.vitesse.filter((a) => a.atelierId === "atelier-gardien-vitesse")), { nonSaisis: nonSaisisFiltres("atelier-gardien-vitesse") })}
+                        {renderTable("Arrêt Gardien", applyFilters(groupByAtelier.jour1.gardien_arret), { nonSaisis: nonSaisisFiltres("atelier-gardien-arret") })}
                       </div>
                       {groupByAtelier.jour1.gardien_arret.filter((a) => a.metrics.type === "gardien_arret" && a.metrics.tempsTotal > 0).length > 0 && (
                         <div className="space-y-2 mt-3">

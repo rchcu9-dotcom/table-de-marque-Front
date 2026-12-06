@@ -7,14 +7,22 @@ import planningIcon from "../assets/icons/nav/planning.png";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
 import icon5v5 from "../assets/icons/nav/fivev5.png";
 import icon3v3 from "../assets/icons/nav/threev3.png";
-import iconChallenge from "../assets/icons/nav/challenge.png";
-import { formatTournamentDayKey, tournamentDateKey } from "../utils/tournamentDate";
 import { usePartenaires } from "../hooks/usePartenaires";
 import type { Partenaire } from "../api/partenaire";
 import { buildNamingTitle } from "../utils/namingPartners";
 import { resolveTeamLabel } from "../utils/amicalTeams";
 import { useJ3FinalSquares } from "../hooks/useClassement";
 import { preparerRecherche } from "../utils/recherche";
+import { useStructureTournoi } from "../hooks/useStructureTournoi";
+import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
+import {
+  badgesActifsParDefaut,
+  badgesType,
+  couleurActivite,
+  type CleBadge,
+} from "../utils/structureTournoi";
+import { filtrerPlanning, fusionnerPlanning } from "../utils/planningItems";
+import CarteActivite from "../components/planning/CarteActivite";
 
 function normalize(value?: string | null) {
   return (value ?? "").trim().toLowerCase();
@@ -23,14 +31,23 @@ function normalize(value?: string | null) {
 const compIcon: Record<string, string> = {
   "5v5": icon5v5,
   "3v3": icon3v3,
-  challenge: iconChallenge,
 };
+
+/** Tant que la structure n'est pas chargée : seulement les matchs. */
+const BADGES_MATCHS: ReadonlySet<CleBadge> = new Set<CleBadge>([
+  "match:5v5",
+  "match:3v3",
+]);
 
 export default function PlanningPage() {
   const { selectedTeam } = useSelectedTeam();
   const { data: partenairesData } = usePartenaires();
-  const namingPartners = (partenairesData ?? []).filter((p) => p.type === "naming");
+  const namingPartners = (partenairesData ?? []).filter(
+    (p) => p.type === "naming",
+  );
   const { data: matches } = useMatchesFiltered({ teamId: selectedTeam?.id });
+  const { data: structure } = useStructureTournoi();
+  const { data: creneaux } = useCreneauxActivitePublics();
   const { data: j3Squares } = useJ3FinalSquares();
   const carreForMatch = React.useMemo(() => {
     const map = new Map<string, { dbCode: string; label: string }>();
@@ -46,19 +63,42 @@ export default function PlanningPage() {
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
 
-  const [competitionFilter, setCompetitionFilter] = React.useState<Set<string>>(new Set(["5v5"]));
+  // D11 : badges et jours générés depuis la structure du tournoi.
+  const badges = React.useMemo(
+    () => (structure ? badgesType(structure) : []),
+    [structure],
+  );
+  const [badgeFilter, setBadgeFilter] = React.useState<Set<CleBadge> | null>(
+    null,
+  );
   const [dayFilter, setDayFilter] = React.useState<Set<string>>(new Set());
   const [search, setSearch] = React.useState<string>("");
   const filterRef = React.useRef<HTMLDivElement | null>(null);
-  const [layout, setLayout] = React.useState<{ topOffset: number; paddingTop: number }>({ topOffset: 64, paddingTop: 320 });
+  const [layout, setLayout] = React.useState<{
+    topOffset: number;
+    paddingTop: number;
+  }>({ topOffset: 64, paddingTop: 320 });
 
-  const dayOptions = React.useMemo(() => {
-    const uniques = Array.from(new Set((matches ?? []).map((m) => tournamentDateKey(m.date)))).sort();
-    return uniques.map((d) => ({
-      value: d,
-      label: formatTournamentDayKey(d, { weekday: "long" }),
-    }));
-  }, [matches]);
+  // Défaut recalculé une seule fois par (édition, équipe suivie) ; les clics sont ensuite conservés.
+  const defautPourRef = React.useRef<string | null>(null);
+  const selectedTeamId = selectedTeam?.id ?? null;
+  React.useEffect(() => {
+    if (!structure) return;
+    const cle = `${structure.editionId}|${selectedTeamId ?? ""}`;
+    if (defautPourRef.current === cle) return;
+    defautPourRef.current = cle;
+    setBadgeFilter(badgesActifsParDefaut(structure, selectedTeamId != null));
+  }, [structure, selectedTeamId]);
+  const badgesActifs: ReadonlySet<CleBadge> = badgeFilter ?? BADGES_MATCHS;
+
+  const dayOptions = React.useMemo(
+    () =>
+      (structure?.jours ?? []).map((j) => ({
+        value: j.code,
+        label: j.libelle,
+      })),
+    [structure],
+  );
 
   React.useEffect(() => {
     if (dayOptions.length && dayFilter.size === 0) {
@@ -66,28 +106,25 @@ export default function PlanningPage() {
     }
   }, [dayOptions, dayFilter.size]);
 
+  const elements = React.useMemo(
+    () => fusionnerPlanning(structure, matches ?? [], creneaux ?? []),
+    [structure, matches, creneaux],
+  );
+
   const filtered = React.useMemo(() => {
-    if (!matches) return [];
-    const correspond = preparerRecherche(search);
-    return [...matches]
-      .filter((m) => {
-        if (competitionFilter.size > 0 && !competitionFilter.has(m.competitionType ?? "")) return false;
-        const matchDay = tournamentDateKey(m.date);
-        if (dayFilter.size > 0 && !dayFilter.has(matchDay)) return false;
-        if (selectedTeam?.id) {
-          const needle = normalize(selectedTeam.id);
-          if (normalize(m.teamA) !== needle && normalize(m.teamB) !== needle) return false;
-        }
-        if (
-          correspond &&
-          !correspond([m.teamA, m.teamB, m.pouleName, m.pouleCode, m.competitionType, m.surface])
-        ) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [matches, competitionFilter, dayFilter, selectedTeam, search]);
+    const needle = selectedTeamId ? normalize(selectedTeamId) : null;
+    return filtrerPlanning(elements, {
+      badges: badgesActifs,
+      jours: dayFilter,
+      estEquipeSuivie: needle ? (nom) => normalize(nom) === needle : null,
+      correspond: preparerRecherche(search),
+    });
+  }, [elements, badgesActifs, dayFilter, selectedTeamId, search]);
+
+  const filteredMatches = React.useMemo(
+    () => filtered.flatMap((e) => (e.kind === "match" ? [e.match] : [])),
+    [filtered],
+  );
 
   const sponsors = React.useMemo(
     () => (partenairesData ?? []).filter((p) => p.logoUrl || p.nom),
@@ -96,11 +133,11 @@ export default function PlanningPage() {
   const threeV3SponsorIndex = React.useMemo(() => {
     const map = new Map<string, number>();
     let count = 0;
-    for (const m of filtered) {
+    for (const m of filteredMatches) {
       if (m.competitionType === "3v3") map.set(m.id, count++);
     }
     return map;
-  }, [filtered]);
+  }, [filteredMatches]);
 
   const buildCardClasses = (status: Match["status"]) => {
     if (status === "ongoing") {
@@ -117,22 +154,29 @@ export default function PlanningPage() {
   };
 
   React.useEffect(() => {
-    if (!filtered.length) return;
-    const ongoing = filtered.find((m) => m.competitionType === "5v5" && m.status === "ongoing");
+    if (!filteredMatches.length) return;
+    const ongoing = filteredMatches.find(
+      (m) => m.competitionType === "5v5" && m.status === "ongoing",
+    );
     const targetId =
       ongoing?.id ??
-      filtered.find((m) => m.status === "ongoing")?.id ??
-      filtered.find((m) => m.status === "planned")?.id;
-    if (targetId && itemRefs.current[targetId]) {
-      itemRefs.current[targetId]?.scrollIntoView({ block: "center", behavior: "smooth" });
+      filteredMatches.find((m) => m.status === "ongoing")?.id ??
+      filteredMatches.find((m) => m.status === "planned")?.id;
+    if (targetId && itemRefs.current[`match-${targetId}`]) {
+      itemRefs.current[`match-${targetId}`]?.scrollIntoView({
+        block: "center",
+        behavior: "smooth",
+      });
     }
-  }, [filtered]);
+  }, [filteredMatches]);
 
   React.useLayoutEffect(() => {
     const updateLayout = () => {
       const header = document.querySelector("header");
       const headerHeight = header ? header.getBoundingClientRect().height : 64;
-      const filterHeight = filterRef.current ? filterRef.current.getBoundingClientRect().height : 220;
+      const filterHeight = filterRef.current
+        ? filterRef.current.getBoundingClientRect().height
+        : 220;
       const gap = 8;
       const topOffset = headerHeight + gap;
       const paddingTop = topOffset + filterHeight + gap;
@@ -145,14 +189,22 @@ export default function PlanningPage() {
 
   return (
     <div className="fixed inset-0 overflow-hidden">
-      <div className="absolute left-0 right-0 px-4" style={{ top: `${layout.topOffset}px` }}>
+      <div
+        className="absolute left-0 right-0 px-4"
+        style={{ top: `${layout.topOffset}px` }}
+      >
         <div
           className="max-w-6xl mx-auto rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-md shadow-slate-950"
           ref={filterRef}
         >
           <div className="flex items-center gap-3 mb-3">
             <div className="h-12 w-12 rounded-full overflow-hidden bg-slate-800/80 flex-shrink-0">
-              <img src={planningIcon} alt="Planning" className="h-full w-full object-cover scale-150" loading="lazy" />
+              <img
+                src={planningIcon}
+                alt="Planning"
+                className="h-full w-full object-cover scale-150"
+                loading="lazy"
+              />
             </div>
             <h1 className="text-xl font-semibold text-white">Planning</h1>
             <div className="ml-auto flex items-center gap-2">
@@ -182,28 +234,28 @@ export default function PlanningPage() {
               <input
                 className="rounded-md border border-slate-700 bg-slate-950 text-slate-100 px-2 py-1 text-sm"
                 type="text"
-                placeholder="Equipe, poule, competition..."
+                placeholder="Equipe, poule, activité..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1">
               <div className="flex flex-wrap gap-2">
-                {["5v5", "3v3", "challenge"].map((c) => {
-                  const active = competitionFilter.has(c);
-                  const label = c === "challenge" ? "Challenge" : c;
+                {badges.map((badge) => {
+                  const active = badgesActifs.has(badge.cle);
                   return (
                     <button
-                      key={c}
+                      key={badge.cle}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
-                        const next = new Set(competitionFilter);
-                        if (next.has(c)) {
-                          next.delete(c);
+                        const next = new Set(badgesActifs);
+                        if (next.has(badge.cle)) {
+                          next.delete(badge.cle);
                         } else {
-                          next.add(c);
+                          next.add(badge.cle);
                         }
-                        setCompetitionFilter(next);
+                        setBadgeFilter(next);
                       }}
                       className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                         active
@@ -211,7 +263,7 @@ export default function PlanningPage() {
                           : "bg-slate-800 text-slate-200 border-slate-600"
                       }`}
                     >
-                      {label}
+                      {badge.libelle}
                     </button>
                   );
                 })}
@@ -262,163 +314,210 @@ export default function PlanningPage() {
           ref={listRef}
         >
           {filtered.length === 0 ? (
-            <p className="text-slate-300 text-sm">Aucun match a afficher.</p>
+            <p className="text-slate-300 text-sm">Aucun élément à afficher.</p>
           ) : (
             <div className="space-y-3">
-              {filtered.map((m) => (
-                <div
-                  key={m.id}
-                  ref={(el) => {
-                    itemRefs.current[m.id] = el;
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() =>
-                    m.competitionType === "challenge"
-                      ? navigate(`/challenge`)
-                      : navigate(`/matches/${m.id}`)
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      if (m.competitionType === "challenge") {
-                        navigate(`/challenge`);
-                      } else {
+              {filtered.map((el) => {
+                if (el.kind === "activite") {
+                  return (
+                    <div
+                      key={el.id}
+                      ref={(node) => {
+                        itemRefs.current[el.id] = node;
+                      }}
+                    >
+                      <CarteActivite
+                        creneau={el.creneau}
+                        couleur={couleurActivite(
+                          structure,
+                          el.creneau.activiteId,
+                        )}
+                      />
+                    </div>
+                  );
+                }
+                const m = el.match;
+                return (
+                  <div
+                    key={el.id}
+                    ref={(node) => {
+                      itemRefs.current[el.id] = node;
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => navigate(`/matches/${m.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
                         navigate(`/matches/${m.id}`);
                       }
-                    }
-                  }}
-                  className={`relative overflow-hidden rounded-lg px-3 py-2 cursor-pointer transition-colors border ${buildCardClasses(m.status ?? "planned")}`}
-                >
-                  <div className="absolute top-2 right-2 z-10">
-                    <img
-                      src={compIcon[(m.competitionType ?? "5v5").toLowerCase()] ?? icon5v5}
-                      alt={m.competitionType ?? "5v5"}
-                      className="h-6 w-6 rounded-md bg-slate-800 object-cover"
-                    />
-                  </div>
-                  <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-lg">
-                    <div
-                      className="absolute inset-y-0 left-0 w-1/3 opacity-15"
-                      style={{
-                        backgroundImage: m.teamALogo ? `url(${m.teamALogo})` : undefined,
-                        backgroundSize: "cover",
-                        backgroundPosition: "center",
-                        maskImage: "linear-gradient(90deg, rgba(0,0,0,0.75), rgba(0,0,0,0))",
-                        WebkitMaskImage: "linear-gradient(90deg, rgba(0,0,0,0.75), rgba(0,0,0,0))",
-                        transform: "skewX(-10deg)",
-                        transformOrigin: "left",
-                      }}
-                    />
-                    <div className="absolute inset-y-0 left-1/3 right-1/3 pointer-events-none" />
-                    {m.competitionType !== "challenge" && (
+                    }}
+                    className={`relative overflow-hidden rounded-lg px-3 py-2 cursor-pointer transition-colors border ${buildCardClasses(m.status ?? "planned")}`}
+                  >
+                    <div className="absolute top-2 right-2 z-10">
+                      <img
+                        src={
+                          compIcon[
+                            (m.competitionType ?? "5v5").toLowerCase()
+                          ] ?? icon5v5
+                        }
+                        alt={m.competitionType ?? "5v5"}
+                        className="h-6 w-6 rounded-md bg-slate-800 object-cover"
+                      />
+                    </div>
+                    <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-lg">
+                      <div
+                        className="absolute inset-y-0 left-0 w-1/3 opacity-15"
+                        style={{
+                          backgroundImage: m.teamALogo
+                            ? `url(${m.teamALogo})`
+                            : undefined,
+                          backgroundSize: "cover",
+                          backgroundPosition: "center",
+                          maskImage:
+                            "linear-gradient(90deg, rgba(0,0,0,0.75), rgba(0,0,0,0))",
+                          WebkitMaskImage:
+                            "linear-gradient(90deg, rgba(0,0,0,0.75), rgba(0,0,0,0))",
+                          transform: "skewX(-10deg)",
+                          transformOrigin: "left",
+                        }}
+                      />
+                      <div className="absolute inset-y-0 left-1/3 right-1/3 pointer-events-none" />
                       <div
                         className="absolute inset-y-0 right-0 w-1/3 opacity-15"
                         style={{
-                          backgroundImage: m.teamBLogo ? `url(${m.teamBLogo})` : undefined,
+                          backgroundImage: m.teamBLogo
+                            ? `url(${m.teamBLogo})`
+                            : undefined,
                           backgroundSize: "cover",
                           backgroundPosition: "center",
-                          maskImage: "linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.75))",
-                          WebkitMaskImage: "linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.75))",
+                          maskImage:
+                            "linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.75))",
+                          WebkitMaskImage:
+                            "linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.75))",
                           transform: "skewX(-10deg)",
                           transformOrigin: "right",
                         }}
                       />
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-1 pr-8">
-                    {m.competitionType === "3v3" && sponsors.length > 0 ? (
-                      <SponsorTag sponsor={sponsors[threeV3SponsorIndex.get(m.id)! % sponsors.length]} />
-                    ) : (
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-slate-400 mb-1 pr-8">
+                      {m.competitionType === "3v3" && sponsors.length > 0 ? (
+                        <SponsorTag
+                          sponsor={
+                            sponsors[
+                              threeV3SponsorIndex.get(m.id)! % sponsors.length
+                            ]
+                          }
+                        />
+                      ) : (
+                        <span>
+                          {(() => {
+                            const carre =
+                              m.jour === "J3" && m.competitionType === "5v5"
+                                ? carreForMatch.get(m.id)
+                                : undefined;
+                            const code = carre?.dbCode ?? m.pouleCode;
+                            const name =
+                              carre?.label ?? m.pouleName ?? m.pouleCode;
+                            return code
+                              ? buildNamingTitle(
+                                  code,
+                                  name ?? code,
+                                  namingPartners,
+                                )
+                              : (name ?? "Poule");
+                          })()}
+                        </span>
+                      )}
                       <span>
-                        {(() => {
-                          const carre = m.jour === "J3" && m.competitionType === "5v5"
-                            ? carreForMatch.get(m.id)
-                            : undefined;
-                          const code = carre?.dbCode ?? m.pouleCode;
-                          const name = carre?.label ?? m.pouleName ?? m.pouleCode;
-                          return code
-                            ? buildNamingTitle(code, name ?? code, namingPartners)
-                            : (name ?? "Poule");
-                        })()}
+                        {new Date(m.date).toLocaleDateString("fr-FR", {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                        })}
                       </span>
-                    )}
-                    <span>
-                      {new Date(m.date).toLocaleDateString("fr-FR", {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                      })}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    {m.competitionType === "challenge" ? (
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <HexBadge name={resolveTeamLabel(m.teamA, m.date, m.jour)} imageUrl={m.teamALogo ?? undefined} size={36} />
-                        <div className="text-sm font-semibold text-slate-100 truncate">{resolveTeamLabel(m.teamA, m.date, m.jour)}</div>
-                      </div>
-                    ) : (
-                      (() => {
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      {(() => {
                         const winner = computeWinner(m);
                         return (
                           <>
                             <div className="flex items-center gap-2 flex-1 min-w-0">
-                              <HexBadge name={resolveTeamLabel(m.teamA, m.date, m.jour)} imageUrl={m.teamALogo ?? undefined} size={36} />
+                              <HexBadge
+                                name={resolveTeamLabel(m.teamA, m.date, m.jour)}
+                                imageUrl={m.teamALogo ?? undefined}
+                                size={36}
+                              />
                               <div className="text-sm font-semibold">
-                                <div className={`${winner === m.teamA ? "text-emerald-300" : "text-slate-100"}`}>
+                                <div
+                                  className={`${winner === m.teamA ? "text-emerald-300" : "text-slate-100"}`}
+                                >
                                   {resolveTeamLabel(m.teamA, m.date, m.jour)}
                                 </div>
                               </div>
                             </div>
                             <div className="w-28 flex-shrink-0 flex flex-col items-center text-sm text-slate-200 text-center">
-                              {m.scoreA !== null && m.scoreB !== null && m.competitionType !== "3v3" ? (
+                              {m.scoreA !== null &&
+                              m.scoreB !== null &&
+                              m.competitionType !== "3v3" ? (
                                 <div className="font-semibold flex items-center gap-1">
-                                  <span className={winner === m.teamA ? "text-emerald-300" : ""}>{m.scoreA}</span>
+                                  <span
+                                    className={
+                                      winner === m.teamA
+                                        ? "text-emerald-300"
+                                        : ""
+                                    }
+                                  >
+                                    {m.scoreA}
+                                  </span>
                                   <span className="text-slate-500">-</span>
-                                  <span className={winner === m.teamB ? "text-emerald-300" : ""}>{m.scoreB}</span>
+                                  <span
+                                    className={
+                                      winner === m.teamB
+                                        ? "text-emerald-300"
+                                        : ""
+                                    }
+                                  >
+                                    {m.scoreB}
+                                  </span>
                                 </div>
                               ) : (
                                 <div className="text-xs text-slate-300">
-                                  {new Date(m.date).toLocaleTimeString("fr-FR", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })}
+                                  {new Date(m.date).toLocaleTimeString(
+                                    "fr-FR",
+                                    {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    },
+                                  )}
                                 </div>
                               )}
                             </div>
                             <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
                               <div className="text-right text-sm font-semibold">
-                                <div className={`${winner === m.teamB ? "text-emerald-300" : "text-slate-100"}`}>
+                                <div
+                                  className={`${winner === m.teamB ? "text-emerald-300" : "text-slate-100"}`}
+                                >
                                   {resolveTeamLabel(m.teamB, m.date, m.jour)}
                                 </div>
                               </div>
-                              <HexBadge name={resolveTeamLabel(m.teamB, m.date, m.jour)} imageUrl={m.teamBLogo ?? undefined} size={36} />
+                              <HexBadge
+                                name={resolveTeamLabel(m.teamB, m.date, m.jour)}
+                                imageUrl={m.teamBLogo ?? undefined}
+                                size={36}
+                              />
                             </div>
                           </>
                         );
-                      })()
-                    )}
-                    {m.competitionType === "challenge" && (
-                      <div className="w-28 flex-shrink-0 flex flex-col items-center text-sm text-slate-200 text-center">
-                        <div className="text-xs text-slate-300">
-                          {m.status === "planned"
-                            ? new Date(m.date).toLocaleTimeString("fr-FR", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })
-                            : m.status === "ongoing"
-                              ? "En cours"
-                              : "Terminé"}
-                        </div>
-                      </div>
-                    )}
+                      })()}
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-slate-500 mt-1">
+                      <span>{m.competitionType ?? "5v5"}</span>
+                      <span>{m.surface ?? "GG"}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-500 mt-1">
-                    <span>{m.competitionType ?? "5v5"}</span>
-                    <span>{m.surface ?? "GG"}</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -432,7 +531,11 @@ function SponsorTag({ sponsor }: { sponsor: Partenaire | null | undefined }) {
   const content = (
     <>
       {sponsor.logoUrl && (
-        <img src={sponsor.logoUrl} alt={sponsor.nom} className="h-4 w-4 object-contain rounded-sm" />
+        <img
+          src={sponsor.logoUrl}
+          alt={sponsor.nom}
+          className="h-4 w-4 object-contain rounded-sm"
+        />
       )}
       <span>{sponsor.nom}</span>
     </>

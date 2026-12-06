@@ -6,7 +6,10 @@ import Card from "../components/ds/Card";
 import Spinner from "../components/ds/Spinner";
 import { useMatches } from "../hooks/useMatches";
 import { useTeams } from "../hooks/useTeams";
-import { useMeals } from "../hooks/useMeals";
+import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
+import { useStructureTournoi } from "../hooks/useStructureTournoi";
+import { libelleJour } from "../utils/structureTournoi";
+import { plageHoraire } from "../utils/planningItems";
 import type { Match } from "../api/match";
 import { fetchClassementByPoule, type ClassementEntry } from "../api/classement";
 import { usePlayersByEquipe } from "../hooks/usePlayers";
@@ -69,53 +72,6 @@ function CompetitionBadge({ src, alt }: { src: string; alt: string }) {
       <img src={src} alt={alt} className="h-full w-full object-cover opacity-85" />
     </div>
   );
-}
-
-function formatMealTime(dateTime?: string | null) {
-  if (!dateTime) return null;
-  return new Date(dateTime).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatMealDayLabel(meal: { dateTime?: string | null; label?: string | null }) {
-  if (meal.dateTime) {
-    const day = new Date(meal.dateTime).toLocaleDateString("fr-FR", { weekday: "long" });
-    return `${day.charAt(0).toUpperCase()}${day.slice(1)}`;
-  }
-  return meal.label ?? "Repas indisponible";
-}
-
-function buildMealDays(
-  team?: {
-    repasSamedi?: string | null;
-    repasDimanche?: string | null;
-    repasLundi?: string | null;
-  } | null,
-  fallbackDays?: Array<{ key: "J1" | "J2" | "J3"; label: string; dateTime: string | null; message?: string | null }>,
-  visibility?: Partial<Record<"J1" | "J2" | "J3", boolean>>,
-) {
-  const fallbackByKey = new Map((fallbackDays ?? []).map((meal) => [meal.key, meal]));
-  const defaultLabels = {
-    J1: "Samedi",
-    J2: "Dimanche",
-    J3: "Lundi",
-  } as const;
-  const teamDates = {
-    J1: team?.repasSamedi ?? null,
-    J2: team?.repasDimanche ?? null,
-    J3: team?.repasLundi ?? null,
-  } as const;
-
-  return (["J1", "J2", "J3"] as const).map((key) => {
-    const fallback = fallbackByKey.get(key);
-    const isVisible = visibility?.[key] ?? true;
-    const dateTime = isVisible ? teamDates[key] ?? fallback?.dateTime ?? null : null;
-    return {
-      key,
-      label: fallback?.label ?? defaultLabels[key],
-      dateTime,
-      message: dateTime ? null : isVisible ? fallback?.message ?? "Repas indisponible" : "Repas indisponible",
-    };
-  });
 }
 
 function computeForm(matches: Match[], team: string) {
@@ -183,7 +139,14 @@ export default function TeamPage() {
   const teamName = decodeURIComponent(id ?? "").trim();
   const { data: matches, isLoading, isError } = useMatches();
   const { data: allTeams } = useTeams();
-  const { data: meals } = useMeals();
+  // Carte « Activités » (spec dans-le-planning-on-ne-voit-pas-les-challenges-ni-les-repas-, §2.6) :
+  // créneaux publics de l'équipe, à la place des colonnes legacy repasSamedi/Dimanche/Lundi.
+  const { data: structure } = useStructureTournoi();
+  const { data: creneauxPublics } = useCreneauxActivitePublics();
+  const activitesEquipe = React.useMemo(() => {
+    const needle = normalizeTeamName(teamName);
+    return (creneauxPublics ?? []).filter((c) => normalizeTeamName(c.equipeNom) === needle);
+  }, [creneauxPublics, teamName]);
   const { data: partenairesData } = usePartenaires();
   const namingPartners = (partenairesData ?? []).filter((p) => p.type === "naming");
 
@@ -372,11 +335,6 @@ export default function TeamPage() {
     (t) => normalizeTeamName(t.name) === normalizeTeamName(teamName) ||
            normalizeTeamName(t.id) === normalizeTeamName(teamName),
   );
-  const mealDays = buildMealDays(currentTeam, meals?.days, {
-    J1: showJ1,
-    J2: showJ2,
-    J3: showJ3,
-  });
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-100">
@@ -471,15 +429,21 @@ export default function TeamPage() {
       <div className="px-6 md:px-10 pb-12 space-y-10 max-w-6xl mx-auto">
         <section>
           <Card className="bg-white/5 border-slate-800 backdrop-blur" data-testid="team-meals">
-            <h4 className="text-sm font-semibold text-slate-100 mb-2">Repas</h4>
-            <ul className="space-y-2 text-sm text-slate-200">
-              {mealDays.map((meal) => (
-                <li key={meal.key} className="flex items-center justify-between">
-                  <span>{formatMealDayLabel(meal)}</span>
-                  <span>{formatMealTime(meal.dateTime) ?? meal.message ?? "Repas indisponible"}</span>
-                </li>
-              ))}
-            </ul>
+            <h4 className="text-sm font-semibold text-slate-100 mb-2">Activités</h4>
+            {activitesEquipe.length === 0 ? (
+              <p className="text-sm text-slate-400">Aucune activité planifiée pour le moment.</p>
+            ) : (
+              <ul className="space-y-2 text-sm text-slate-200">
+                {activitesEquipe.map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-3" data-testid="team-activite">
+                    <span>
+                      {libelleJour(structure, c.jour)} · {c.activiteLabel}
+                    </span>
+                    <span>{plageHoraire(c.debut, c.fin)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
         </section>
 

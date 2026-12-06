@@ -7,6 +7,7 @@ import { useSelectedTeam } from "../../providers/SelectedTeamProvider";
 import { useEquipesTournoi } from "../../hooks/useEquipesTournoi";
 import { useInscriptionSession } from "../../hooks/useInscriptionSession";
 import { getTournamentTabItems } from "../../utils/inscriptionMenus";
+import { useStructureTournoi } from "../../hooks/useStructureTournoi";
 import AuthButton from "./AuthButton";
 
 type Props = {
@@ -28,7 +29,14 @@ export default function TopBar({ children }: Props) {
   const nomTournoi = edition?.nom ?? "Tournoi RCHC U11 2026";
   // Le hamburger ne porte que menuConfig : les items d'inscription (Inscription, Admin, Table)
   // et tabsConfig sont déjà dans la barre visible (Tabs), pas de doublon.
-  const allMenuItems = getTournamentTabItems(menuConfig, role, etape, edition?.affichagePlanningPublic === true);
+  const { data: structure } = useStructureTournoi();
+  const allMenuItems = getTournamentTabItems(
+    menuConfig,
+    role,
+    etape,
+    edition?.affichagePlanningPublic === true,
+    structure ?? null,
+  );
   const hasMenuItems = allMenuItems.length > 0;
 
   const updateMenuPos = React.useCallback((ref: React.RefObject<HTMLButtonElement | null>) => {

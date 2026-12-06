@@ -1,5 +1,7 @@
 import type { TabItem } from '../components/navigation/tabsConfig';
 import type { EditionEtape, ProfilRole } from '../api/types/inscription.types';
+import type { StructureTournoi } from '../api/tournoi';
+import { aCompetition } from './structureTournoi';
 
 const INSCRIPTION_ITEM: TabItem = {
   id: 'inscription',
@@ -63,9 +65,32 @@ export function getTournamentTabItems(
   role: ProfilRole | null,
   etape: EditionEtape | null,
   affichagePlanningPublic: boolean,
+  structure: StructureTournoi | null,
 ): TabItem[] {
   const publie = isPlanningPublie(etape, affichagePlanningPublic);
-  return items.filter((tab) => !tab.tournamentContent || publie);
+  return items.filter(
+    (tab) => (!tab.tournamentContent || publie) && contenuPresent(tab, structure),
+  );
+}
+
+/**
+ * Entrées conditionnées par la structure publique du tournoi
+ * (spec dans-le-planning-on-ne-voit-pas-les-challenges-ni-les-repas-, §2.5 ; Arch D10) :
+ * « Tournoi 5v5 » / « Tournoi 3v3 » seulement si la compétition a des matchs publiés,
+ * « Challenge » seulement si `structure.challenge`. Tant que la structure n'est pas
+ * chargée (`null`), ces entrées sont masquées (pas d'apparition fugace du 3v3).
+ * S'ajoute à la règle `tournamentContent` / `isPlanningPublie`, sans la remplacer.
+ */
+function contenuPresent(tab: TabItem, structure: StructureTournoi | null): boolean {
+  switch (tab.requiresContent) {
+    case '5v5':
+    case '3v3':
+      return aCompetition(structure, tab.requiresContent);
+    case 'challenge':
+      return structure?.challenge === true;
+    default:
+      return true;
+  }
 }
 
 /**

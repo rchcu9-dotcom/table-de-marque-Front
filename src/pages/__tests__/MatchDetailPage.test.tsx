@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import MatchDetailPage from "../MatchDetailPage";
 import type { Match } from "../../api/match";
+import type { ClassementGroupe, StructureTournoi } from "../../api/tournoi";
+import { classementsGraphe, matchsGraphe, structureGraphe } from "../../utils/__tests__/tournoi5v5.fixture";
 
 const baseMatch: Match = {
   id: "1",
@@ -163,6 +165,20 @@ vi.mock("../../hooks/useClassement", () => ({
   }),
 }));
 
+// Spec tournoi-5v5-selon-formule-sportive (A12) : par défaut, aucune structure → chemin legacy.
+let mockStructure: StructureTournoi | undefined = undefined;
+let mockClassementsGroupes: ClassementGroupe[] = [];
+const useClassementsGroupesSpy = vi.fn();
+vi.mock("../../hooks/useStructureTournoi", () => ({
+  useStructureTournoi: () => ({ data: mockStructure, isLoading: false, isError: false }),
+}));
+vi.mock("../../hooks/useClassementsGroupes", () => ({
+  useClassementsGroupes: (options?: { enabled?: boolean }) => {
+    useClassementsGroupesSpy(options);
+    return { data: mockClassementsGroupes, isLoading: false, isError: false };
+  },
+}));
+
 describe("MatchDetailPage", () => {
   beforeAll(() => {
     Object.defineProperty(HTMLElement.prototype, "scrollTo", {
@@ -175,6 +191,8 @@ describe("MatchDetailPage", () => {
     mockMatch = { ...baseMatch };
     mockAllMatches = baseAllMatches.map((m) => ({ ...m }));
     mockRole = null;
+    mockStructure = undefined;
+    mockClassementsGroupes = [];
   });
 
   it("affiche le score et met en avant l'equipe gagnante", () => {
@@ -332,5 +350,86 @@ describe("MatchDetailPage — lien vers la table de marque", () => {
     rendre("abc");
 
     expect(screen.queryByTestId("lien-table-de-marque")).not.toBeInTheDocument();
+  });
+});
+
+describe("MatchDetailPage — match rattaché à un groupe du graphe (A12)", () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: vi.fn(), writable: true });
+  });
+
+  beforeEach(() => {
+    mockRole = null;
+    mockStructure = structureGraphe();
+    mockClassementsGroupes = classementsGraphe();
+    mockAllMatches = matchsGraphe();
+    useClassementsGroupesSpy.mockClear();
+  });
+
+  function renderMatch(id: string) {
+    mockMatch = mockAllMatches.find((m) => m.id === id)!;
+    return render(
+      <MemoryRouter initialEntries={[`/matches/${id}`]}>
+        <Routes>
+          <Route path="/matches/:id" element={<MatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("groupe POULE : « Classement du groupe » avec le nom du groupe, badge Poule et tableau du groupe", () => {
+    renderMatch("1");
+    const section = screen.getByTestId("classement-section");
+    expect(within(section).getByText("Classement du groupe")).toBeInTheDocument();
+    expect(within(section).getByText(/Groupe 1/)).toBeInTheDocument();
+    expect(within(section).getByTestId("badge-nature")).toHaveTextContent("Poule");
+    expect(within(section).getByText("Phase de poules")).toBeInTheDocument();
+    // Tableau tiré de useClassementsGroupes (groupe 11) : Rennes, Nantes, Brest — pas les équipes du groupe 2.
+    expect(within(section).getByText("Brest")).toBeInTheDocument();
+    expect(within(section).queryByText("Lyon")).not.toBeInTheDocument();
+    expect(useClassementsGroupesSpy).toHaveBeenCalledWith({ enabled: true });
+    // Une poule de brassage n'affiche pas de places disputées.
+    expect(within(section).queryByTestId("groupe-places")).not.toBeInTheDocument();
+  });
+
+  it("groupe POULE : une ligne en attente s'affiche en italique avec « – » comme rang", () => {
+    renderMatch("3");
+    const section = screen.getByTestId("classement-section");
+    const attente = within(section).getByText("3e Groupe 2");
+    expect(attente.closest("span")).toHaveClass("italic");
+    expect(within(section).getByText("–")).toBeInTheDocument();
+  });
+
+  it("groupe POULE : le slider ne montre que les matchs du même groupeId", () => {
+    renderMatch("1");
+    expect(screen.getByTestId("poule-slider-card-2")).toBeInTheDocument();
+    expect(screen.queryByTestId("poule-slider-card-3")).not.toBeInTheDocument();
+  });
+
+  it("match unique (finale) : titre = nom du groupe, badge « Finale », places 1–2, pas de tableau ni de classement legacy", () => {
+    renderMatch("15");
+    const section = screen.getByTestId("classement-section");
+    expect(within(section).getByText("Grande finale")).toBeInTheDocument();
+    expect(within(section).getByTestId("badge-nature")).toHaveTextContent("Finale");
+    expect(within(section).getByTestId("groupe-places")).toHaveTextContent("Match pour la 1re place");
+    expect(within(section).queryByText("Classement du groupe")).not.toBeInTheDocument();
+    expect(within(section).queryByText("Pts")).not.toBeInTheDocument();
+    expect(useClassementsGroupesSpy).toHaveBeenCalledWith({ enabled: false });
+    // Pas de second bloc « Classement » legacy (pouleCode) ni de slider de poule.
+    expect(screen.getAllByTestId("classement-section")).toHaveLength(1);
+    expect(screen.queryByTestId(/^poule-slider-card-/)).not.toBeInTheDocument();
+  });
+
+  it("demi-finale : badge « Demi-finale »", () => {
+    renderMatch("11");
+    expect(within(screen.getByTestId("classement-section")).getByTestId("badge-nature")).toHaveTextContent("Demi-finale");
+  });
+
+  it("groupe inconnu de la structure : chemin legacy inchangé (classement par pouleCode)", () => {
+    mockAllMatches = baseAllMatches.map((m) => ({ ...m, groupeId: 999 }));
+    renderMatch("1");
+    expect(screen.queryByText("Classement du groupe")).not.toBeInTheDocument();
+    expect(screen.getByText(/Pts/i)).toBeInTheDocument();
+    expect(useClassementsGroupesSpy).toHaveBeenCalledWith({ enabled: false });
   });
 });

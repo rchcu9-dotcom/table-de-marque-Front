@@ -17,6 +17,12 @@ export type TabItem = {
    * publié — voir utils/inscriptionMenus.ts:isPlanningPublie.
    */
   tournamentContent?: boolean;
+  /**
+   * Contenu dont dépend l'entrée, lu dans la structure publique du tournoi
+   * (`GET /tournoi/structure`) : l'entrée est masquée si l'édition n'en a pas.
+   * Voir utils/inscriptionMenus.ts:getTournamentTabItems.
+   */
+  requiresContent?: "5v5" | "3v3" | "challenge";
 };
 
 export const tabsConfig: TabItem[] = [
@@ -42,6 +48,7 @@ export const tabsConfig: TabItem[] = [
     path: "/tournament/5v5",
     iconUrl: fiveV5Icon,
     tournamentContent: true,
+    requiresContent: "5v5",
   },
 ];
 
@@ -61,6 +68,7 @@ export const menuConfig: TabItem[] = [
     path: "/challenge",
     iconUrl: challengeIcon,
     tournamentContent: true,
+    requiresContent: "challenge",
   },
   {
     id: "threevthree",
@@ -69,6 +77,7 @@ export const menuConfig: TabItem[] = [
     path: "/tournament/3v3",
     iconUrl: threeV3Icon,
     tournamentContent: true,
+    requiresContent: "3v3",
   },
 ];
 
