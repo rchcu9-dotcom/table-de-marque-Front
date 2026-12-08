@@ -2,21 +2,23 @@ import { useEffect, useRef } from "react";
 import HexBadge from "../ds/HexBadge";
 import Badge from "../ds/Badge";
 import type { Match } from "../../api/match";
+import type { StructureTournoi } from "../../api/tournoi";
 import { resolveTeamLabel } from "../../utils/amicalTeams";
+import { contexteListe, formatCreneau } from "../../utils/formatCreneau";
+import { COULEUR_STATUT, libelleEquipe, libelleStatut } from "../../utils/libelles";
 
 type Props = {
   matches: Match[];
   currentMatchId?: string;
   onSelect?: (id: string) => void;
   focusTeam?: string;
+  /** Titre de la grille (spec ux-libelles-placeholders-groupes-statuts, R6 / Arch D8). */
+  titre?: string;
+  /** Structure du tournoi : jour + heure (« Sam. 09:00 ») quand la grille couvre plusieurs jours. */
+  structure?: StructureTournoi | null;
 };
 
-const statusBadgeColor: Record<Match["status"], "success" | "warning" | "muted" | "default" | "info"> = {
-  planned: "muted",
-  ongoing: "warning",
-  finished: "info",
-  deleted: "muted",
-};
+const statusBadgeColor: Record<Match["status"], "success" | "warning" | "muted" | "default" | "info"> = COULEUR_STATUT;
 
 function resolveScoreTone(match: Match, focusTeam?: string) {
   if (
@@ -46,7 +48,7 @@ function toneClass(tone: "success" | "warning" | "muted" | "default" | "info") {
   return "bg-slate-900/80 border border-rose-400 text-rose-200";
 }
 
-export default function MatchSummaryGrid({ matches, currentMatchId, onSelect, focusTeam }: Props) {
+export default function MatchSummaryGrid({ matches, currentMatchId, onSelect, focusTeam, titre, structure }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,6 +58,8 @@ export default function MatchSummaryGrid({ matches, currentMatchId, onSelect, fo
 
   if (!matches || matches.length === 0) return null;
 
+  const contexte = contexteListe(matches.map((m) => m.date));
+
   const selectedBorder = (m: Match) => {
     if (m.status === "ongoing") return "!border-amber-300/80";
     if (m.status === "finished") return "!border-sky-400/80";
@@ -64,6 +68,11 @@ export default function MatchSummaryGrid({ matches, currentMatchId, onSelect, fo
 
   return (
     <div className="relative" data-testid="summary-grid">
+      {titre && (
+        <div className="mb-1 text-sm font-semibold text-slate-200" data-testid="summary-grid-titre">
+          {titre}
+        </div>
+      )}
       <div ref={containerRef} className="flex gap-2 overflow-x-auto pb-2 scroll-smooth snap-x snap-mandatory">
         {matches.map((m) => {
           const hasScore =
@@ -81,8 +90,8 @@ export default function MatchSummaryGrid({ matches, currentMatchId, onSelect, fo
               onClick={() => onSelect?.(m.id)}
             >
               <div className="flex items-center justify-center w-full gap-1">
-                <HexBadge name={resolveTeamLabel(m.teamA, m.date, m.jour)} imageUrl={m.teamALogo ?? undefined} size={26} />
-                <HexBadge name={resolveTeamLabel(m.teamB, m.date, m.jour)} imageUrl={m.teamBLogo ?? undefined} size={26} />
+                <HexBadge name={libelleEquipe(resolveTeamLabel(m.teamA, m.date, m.jour))} imageUrl={m.teamALogo ?? undefined} size={26} />
+                <HexBadge name={libelleEquipe(resolveTeamLabel(m.teamB, m.date, m.jour))} imageUrl={m.teamBLogo ?? undefined} size={26} />
               </div>
               {hasScore ? (
                 <span
@@ -95,14 +104,13 @@ export default function MatchSummaryGrid({ matches, currentMatchId, onSelect, fo
                   <span className="text-slate-500">-</span>
                   <span>{m.scoreB}</span>
                 </span>
-              ) : (
-                <Badge color={statusBadgeColor[m.status]}>
-                  {m.status === "planned"
-                    ? "A venir"
-                    : m.status === "ongoing"
-                    ? "En cours"
-                    : "Terminé"}
+              ) : m.status === "planned" ? (
+                // Spec ux-etats-vides-et-microcopie (D7) : l'heure plutôt que « À venir » répété.
+                <Badge color="muted">
+                  <span data-testid={`summary-heure-${m.id}`}>{formatCreneau(m.date, structure, contexte)}</span>
                 </Badge>
+              ) : (
+                <Badge color={statusBadgeColor[m.status]}>{libelleStatut(m.status)}</Badge>
               )}
             </div>
           );

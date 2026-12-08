@@ -1,4 +1,6 @@
 import React from "react";
+import { useInscriptionSession } from "../hooks/useInscriptionSession";
+import { titreCourt } from "../utils/navigation";
 
 type BroadcastCard = {
   id: string;
@@ -54,7 +56,7 @@ const cardsSmallGlace: BroadcastCard[] = [
     teamB: "Challenge",
     leftLogo: "N",
     rightLogo: "C",
-    scoreOrTime: "Termine",
+    scoreOrTime: "Terminé",
     status: "finished",
   },
   {
@@ -160,6 +162,7 @@ function BroadcastRow({ title, cards }: { title: string; cards: BroadcastCard[] 
 }
 
 export default function Accueil2BroadcastPage() {
+  const { edition } = useInscriptionSession();
   return (
     <div
       className="min-h-screen px-4 py-5 text-slate-100 md:px-6 md:py-7"
@@ -173,7 +176,7 @@ export default function Accueil2BroadcastPage() {
         <section className="rounded-lg border border-slate-700 bg-slate-950/85">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-slate-200">
-              RCHC U11 2026 • Edition speciale
+              {titreCourt(edition?.nom, edition?.annee)} • Édition spéciale
             </span>
             <span className="rounded bg-red-500/20 px-2 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-red-200">
               direct
@@ -212,7 +215,7 @@ export default function Accueil2BroadcastPage() {
           <h2 className="mb-3 text-lg font-bold uppercase tracking-[0.1em] text-slate-100">Aujourd&apos;hui</h2>
           <div className="grid gap-3 lg:grid-cols-3">
             <article className="rounded-lg border border-slate-700 bg-slate-900/80 p-3">
-              <p className="text-xs uppercase tracking-[0.14em] text-slate-400">Equipe suivie</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-slate-400">Équipe suivie</p>
               <div className="mt-2 flex items-center gap-2">
                 <Logo value="RC" />
                 <p className="text-sm font-semibold text-slate-100">Rennes Cormorans</p>
@@ -232,7 +235,7 @@ export default function Accueil2BroadcastPage() {
         </section>
 
         <section className="rounded-lg border border-slate-700 bg-slate-950/85 p-4">
-          <h2 className="mb-3 text-lg font-bold uppercase tracking-[0.1em] text-slate-100">Equipes</h2>
+          <h2 className="mb-3 text-lg font-bold uppercase tracking-[0.1em] text-slate-100">Équipes</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {teams.map((team) => (
               <article key={team.id} className="rounded-lg border border-slate-700 bg-slate-900/80 p-3">

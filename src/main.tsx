@@ -32,7 +32,11 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
           </BrowserRouter>
         </AuthProvider>
       </SelectedTeamProvider>
-      <ReactQueryDevtools initialIsOpen={false} />
+      {/* Spec ux-nav-onglets-debordement-vers-plus R8 : sur demande seulement (le bouton flottant
+          masquait l'onglet de droite de la barre du bas), et en haut à gauche. */}
+      {import.meta.env.DEV && import.meta.env.VITE_QUERY_DEVTOOLS === 'true' ? (
+        <ReactQueryDevtools initialIsOpen={false} buttonPosition="top-left" />
+      ) : null}
     </QueryClientProvider>
   </React.StrictMode>,
 );

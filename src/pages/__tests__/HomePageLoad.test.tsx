@@ -121,7 +121,10 @@ describe("HomePage load rapide", () => {
 
     expect(screen.getByTestId("home-today-next")).toHaveTextContent(/Aucun match/i);
     expect(screen.getByTestId("home-today-last")).toHaveTextContent(/Aucun match/i);
-    expect(screen.getByTestId("home-today-alt")).toHaveTextContent(/Aucun/i);
+    // Spec ux-accueil-blocs-selon-formule R5 : activité en placeholder ; la section 3v3
+    // n'existe que si la structure (pas encore chargée) contient une compétition 3v3.
+    expect(screen.getByTestId("home-today-activite")).toHaveTextContent(/Aucune activité planifiée/i);
+    expect(screen.queryByTestId("home-today-alt")).not.toBeInTheDocument();
 
     await act(async () => {
       deferred.resolve([]);

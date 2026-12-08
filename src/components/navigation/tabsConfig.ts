@@ -4,13 +4,15 @@ import fiveV5Icon from "../../assets/icons/nav/fivev5.png";
 import challengeIcon from "../../assets/icons/nav/challenge.png";
 import threeV3Icon from "../../assets/icons/nav/threev3.png";
 import liveIcon from "../../assets/icons/nav/live.svg";
+import type { ContenuFormule } from "../../utils/structureTournoi";
 
 export type TabItem = {
   id: string;
   label: string;
   shortLabel: string;
   path: string;
-  iconUrl?: string;
+  /** Obligatoire (spec ux-nav-onglets-debordement-vers-plus R6) : plus de repli « 2 lettres ». */
+  iconUrl: string;
   /**
    * true = n'a de sens qu'une fois le planning publié. Masqué tant que
    * l'édition n'est pas en TOURNOI_DEMARRE ou en CLOTUREE avec le planning
@@ -22,7 +24,7 @@ export type TabItem = {
    * (`GET /tournoi/structure`) : l'entrée est masquée si l'édition n'en a pas.
    * Voir utils/inscriptionMenus.ts:getTournamentTabItems.
    */
-  requiresContent?: "5v5" | "3v3" | "challenge";
+  requiresContent?: ContenuFormule;
 };
 
 export const tabsConfig: TabItem[] = [

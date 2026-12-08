@@ -27,7 +27,14 @@ vi.mock("../../hooks/useInscriptionSession", () => ({
 }));
 
 vi.mock("../../components/layout/LayoutRoot", () => ({
+  // Spec ux-nav-onglets-debordement-vers-plus R5 : LayoutRoot n'accepte plus de `topBarContent`.
   default: ({ children }: { children: React.ReactNode }) => <div data-testid="layout-root">{children}</div>,
+}));
+
+vi.mock("../../pages/MatchListPage", () => ({
+  default: (props: Record<string, unknown>) => (
+    <div data-testid="stub-match-list-page" data-props={Object.keys(props).sort().join(",")} />
+  ),
 }));
 
 vi.mock("../../pages/HomePage", () => ({
@@ -215,5 +222,19 @@ describe("AppRouter — route publique /tournoi/infos (CA7)", () => {
     await renderRouterAt("/tournoi/infos?lang=en");
 
     expect(screen.getByTestId("stub-tournoi-infos-page")).toBeInTheDocument();
+  });
+});
+
+// Spec ux-liste-matchs-mobile R2 / Arch D3 : la recherche de /matches vit dans la page, plus dans la TopBar.
+describe("AppRouter — /matches sans recherche dans la TopBar", () => {
+  it.each(["/matches", "/matches?jour=J2&q=rennes"])("%s : pas de topBarContent, page sans prop de recherche", async (url) => {
+    mockEtape = "TOURNOI_DEMARRE";
+
+    await renderRouterAt(url);
+
+    const page = screen.getByTestId("stub-match-list-page");
+    expect(screen.getByTestId("layout-root")).toContainElement(page);
+    expect(screen.queryByTestId("topbar-content")).not.toBeInTheDocument();
+    expect(page.getAttribute("data-props")).toBe("");
   });
 });

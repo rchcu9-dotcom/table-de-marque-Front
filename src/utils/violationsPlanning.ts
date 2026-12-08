@@ -36,6 +36,7 @@ export const ORDRE_TYPES: ViolationType[] = [
   "EQUIPES_FICTIVES",
   "DELAI",
   "HORS_HORAIRES",
+  "CONFLIT_POSSIBLE",
 ];
 
 export const LIBELLE_TYPE: Record<ViolationType, string> = {
@@ -45,6 +46,7 @@ export const LIBELLE_TYPE: Record<ViolationType, string> = {
   EQUIPES_FICTIVES: "Équipes fictives",
   DELAI: "Délais insuffisants",
   HORS_HORAIRES: "Hors horaires",
+  CONFLIT_POSSIBLE: "Conflits possibles selon classement",
 };
 
 export type GroupeViolations = {

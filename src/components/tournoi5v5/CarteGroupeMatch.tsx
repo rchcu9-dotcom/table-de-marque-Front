@@ -2,6 +2,7 @@ import React from "react";
 import type { CarteGroupe } from "../../utils/tableau5v5";
 import BadgeNature from "./BadgeNature";
 import { SmallMatchCard } from "./PetiteCarteMatch";
+import { libelleGroupe } from "../../utils/libelles";
 
 type Props = {
   carte: CarteGroupe;
@@ -23,7 +24,7 @@ export default function CarteGroupeMatch({ carte, matchRefMap, onSelectMatch }: 
     >
       <div className="flex items-start justify-between gap-2 mb-2">
         <div>
-          <h3 className="font-semibold">{groupe.nom}</h3>
+          <h3 className="font-semibold">{libelleGroupe(groupe)}</h3>
           {carte.libellePlaces && (
             <p className="text-xs text-slate-300" data-testid="groupe-places">
               {carte.libellePlaces}
@@ -40,6 +41,7 @@ export default function CarteGroupeMatch({ carte, matchRefMap, onSelectMatch }: 
             onSelect={onSelectMatch}
             refMap={matchRefMap}
             testId={`groupe-match-${m.id}`}
+            horaire={carte.horaires?.[m.id]}
           />
         ))}
       </div>

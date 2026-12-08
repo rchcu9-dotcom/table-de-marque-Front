@@ -1,13 +1,24 @@
 import React from "react";
 import clsx from "clsx";
+import PastilleAttente from "./PastilleAttente";
+import { estLibellePlaceholder, libellePlaceholder } from "../../utils/libelles";
 
 type Props = {
   name: string;
   imageUrl?: string | null;
   size?: number;
+  /** Équipe à déterminer ; déduit du libellé (« 1er Poule A », « Vainqueur… ») si absent. */
+  placeholder?: boolean;
 };
 
-export default function HexBadge({ name, imageUrl, size = 52 }: Props) {
+export default function HexBadge({ name, imageUrl, size = 52, placeholder }: Props) {
+  if (placeholder ?? estLibellePlaceholder(name)) {
+    return <PastilleAttente size={size} titre={libellePlaceholder(name ?? "")} />;
+  }
+  return <HexBadgeEquipe name={name} imageUrl={imageUrl} size={size} />;
+}
+
+function HexBadgeEquipe({ name, imageUrl, size = 52 }: Omit<Props, "placeholder">) {
   const fallbackSvg = React.useMemo(
     () =>
       `data:image/svg+xml;utf8,` +

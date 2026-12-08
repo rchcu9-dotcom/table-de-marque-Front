@@ -4,7 +4,7 @@ import type { CreneauActivitePublic } from "../../api/tournoi";
 import iconChallenge from "../../assets/icons/nav/challenge.png";
 import iconActivite from "../../assets/icons/nav/planning.png";
 import { estActiviteChallenge } from "../../utils/structureTournoi";
-import { plageHoraire } from "../../utils/planningItems";
+import { MENTION_HORAIRE_INCERTAIN, plageHoraire } from "../../utils/planningItems";
 
 const DATE_COURTE = new Intl.DateTimeFormat("fr-FR", {
   weekday: "short",
@@ -41,6 +41,11 @@ export default function CarteActivite({ creneau, couleur }: Props) {
           {plageHoraire(creneau.debut, creneau.fin)}
         </div>
       </div>
+      {creneau.horaireIncertain && (
+        <div className="mt-1 text-xs text-amber-300/90" data-testid="horaire-incertain">
+          {MENTION_HORAIRE_INCERTAIN}
+        </div>
+      )}
       <div className="absolute top-2 right-2">
         <img
           src={challenge ? iconChallenge : iconActivite}

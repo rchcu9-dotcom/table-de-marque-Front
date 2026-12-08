@@ -8,9 +8,6 @@ import { useMatchesFiltered } from "../hooks/useMatches";
 import { usePartenaires } from "../hooks/usePartenaires";
 import type { Partenaire } from "../api/partenaire";
 import { preparerRecherche } from "../utils/recherche";
-import { useStructureTournoi } from "../hooks/useStructureTournoi";
-import { aCompetition } from "../utils/structureTournoi";
-import CompetitionAbsente from "../components/tournoi/CompetitionAbsente";
 
 function normalize(value?: string | null) {
   return (value ?? "").trim().toLowerCase();
@@ -24,7 +21,6 @@ export default function ThreeVThreePage() {
     teamId: selectedTeam?.id || undefined,
   });
   const { data: partenairesData } = usePartenaires();
-  const { data: structure } = useStructureTournoi();
   const sponsors = React.useMemo(
     () => (partenairesData ?? []).filter((p) => p.logoUrl || p.nom),
     [partenairesData],
@@ -95,10 +91,7 @@ export default function ThreeVThreePage() {
     return () => window.removeEventListener("resize", updateLayout);
   }, []);
 
-  // Spec §2.5 : accès direct par URL sans 3v3 dans l'édition → état vide explicite.
-  if (structure && !aCompetition(structure, "3v3")) {
-    return <CompetitionAbsente type="3v3" iconUrl={threeV3Icon} />;
-  }
+  // Édition sans 3v3 : garde `SiCompetition` du routeur (spec ux-pages-et-liens-selon-formule R1).
 
   return (
     <div className="fixed inset-0 overflow-hidden">
@@ -141,7 +134,7 @@ export default function ThreeVThreePage() {
               <input
                 className="rounded-md border border-slate-700 bg-slate-950 text-slate-100 px-2 py-1 text-sm"
                 type="text"
-                placeholder="Equipe, poule..."
+                placeholder="Équipe, poule..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />

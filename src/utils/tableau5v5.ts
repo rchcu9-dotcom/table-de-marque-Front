@@ -7,7 +7,8 @@ import type {
   PhaseStructure,
   StructureTournoi,
 } from "../api/tournoi";
-import { jourDeDate, libelleJour } from "./structureTournoi";
+import { jourDeDate, joursCompetition, libelleJour } from "./structureTournoi";
+import { contexteListe, formatCreneau } from "./formatCreneau";
 
 /**
  * Page Tournoi 5v5 pilotée par la formule sportive (spec tournoi-5v5-selon-
@@ -20,7 +21,17 @@ export type CarteGroupe = {
   /** Libellé de nature (« Demi-finale »), vide si inconnue. */
   badge: string;
   libellePlaces: string | null;
+  /**
+   * Libellé horaire par id de match (spec ux-dates-heures-multi-jours, Arch D5) :
+   * « Sam. 09:00 » si les matchs du groupe couvrent deux jours, « 09:00 » sinon.
+   */
+  horaires?: Record<string, string>;
 };
+
+function horairesDuGroupe(s: StructureTournoi, matchs: Match[]): Record<string, string> {
+  const contexte = contexteListe(matchs.map((m) => m.date));
+  return Object.fromEntries(matchs.map((m) => [m.id, formatCreneau(m.date, s, contexte)]));
+}
 
 export type SectionPhase = {
   phaseId: number;
@@ -126,7 +137,11 @@ function comparerGroupes(a: GroupeStructure, b: GroupeStructure): number {
 const parDate = (a: Match, b: Match) =>
   new Date(a.date).getTime() - new Date(b.date).getTime() || a.id.localeCompare(b.id, "fr", { numeric: true });
 
-/** A8 : une section par phase ayant des matchs 5v5 rattachés, phase la plus avancée en premier. */
+/**
+ * Une section par phase ayant des matchs 5v5 rattachés, dans l'ordre `phase.ordre`
+ * croissant = ordre chronologique (spec ux-page-tournoi-5v5-ergonomie R3, Arch A3 ;
+ * remplace l'ordre « phase la plus avancée en premier » de l'ancienne A8).
+ */
 export function construireSections(s: StructureTournoi, matches5v5: Match[]): SectionPhase[] {
   const groupes = groupesDuGraphe(s);
   const matchsParGroupe = new Map<number, Match[]>();
@@ -140,16 +155,20 @@ export function construireSections(s: StructureTournoi, matches5v5: Match[]): Se
 
   const ordreJour = new Map(s.jours.map((j, i) => [j.code, i]));
   const sections: SectionPhase[] = [];
-  for (const phase of [...s.phases].sort((a, b) => b.ordre - a.ordre)) {
+  for (const phase of [...s.phases].sort((a, b) => a.ordre - b.ordre)) {
     const cartes: CarteGroupe[] = [...phase.groupes]
       .filter((g) => matchsParGroupe.has(g.id))
       .sort(comparerGroupes)
-      .map((g) => ({
-        groupe: g,
-        matchs: [...matchsParGroupe.get(g.id)!].sort(parDate),
-        badge: libelleNature(g.nature, g.formule),
-        libellePlaces: libellePlaces(g),
-      }));
+      .map((g) => {
+        const matchs = [...matchsParGroupe.get(g.id)!].sort(parDate);
+        return {
+          groupe: g,
+          matchs,
+          badge: libelleNature(g.nature, g.formule),
+          libellePlaces: libellePlaces(g),
+          horaires: horairesDuGroupe(s, matchs),
+        };
+      });
     if (cartes.length === 0) continue;
 
     const jours = new Set<string>();
@@ -213,6 +232,62 @@ export function phaseInitiale(sections: SectionPhase[], focus: Match | null | un
 /** A9 : première section affichée (ordre de la page) qui contient ce jour. */
 export function sectionDuJour(sections: SectionPhase[], codeJour: string): number | null {
   return sections.find((s) => s.jours.includes(codeJour))?.phaseId ?? null;
+}
+
+/**
+ * Filtre jour (spec ux-page-tournoi-5v5-ergonomie R2, Arch A2) : ne garde que les
+ * matchs du jour dans chaque carte (horaires recalculés), retire cartes et sections
+ * vides. Titre « Brassage — Samedi », suivi de « · suite dimanche » si la phase
+ * a encore des matchs un jour suivant. `null` = pas de filtre.
+ */
+export function filtrerParJour(s: StructureTournoi, sections: SectionPhase[], codeJour: string | null): SectionPhase[] {
+  if (codeJour == null) return sections;
+  const ordreJour = new Map(s.jours.map((j, i) => [j.code, i]));
+  const rang = (code: string) => ordreJour.get(code) ?? 99;
+  const out: SectionPhase[] = [];
+  for (const section of sections) {
+    const groupes: CarteGroupe[] = [];
+    for (const carte of section.groupes) {
+      const matchs = carte.matchs.filter((m) => jourDeDate(s, m.date) === codeJour);
+      if (matchs.length === 0) continue;
+      groupes.push({ ...carte, matchs, horaires: horairesDuGroupe(s, matchs) });
+    }
+    if (groupes.length === 0) continue;
+    const suivant = section.jours
+      .filter((j) => rang(j) > rang(codeJour))
+      .sort((a, b) => rang(a) - rang(b))[0];
+    const suite = suivant ? ` · suite ${libelleJour(s, suivant).toLowerCase()}` : "";
+    out.push({
+      ...section,
+      jours: [codeJour],
+      titre: `${section.nom} — ${libelleJour(s, codeJour)}${suite}`,
+      groupes,
+    });
+  }
+  return out;
+}
+
+/**
+ * Jour sélectionné à l'ouverture (Arch A2) : jour du match focus, sinon aujourd'hui
+ * s'il fait partie des jours 5v5, sinon le dernier jour si tous les matchs sont
+ * terminés, sinon le premier. null si l'édition n'a aucun jour 5v5.
+ * (Nommée `jourInitial5v5` pour ne pas masquer `jourParDefaut` de structureTournoi.)
+ */
+export function jourInitial5v5(
+  s: StructureTournoi,
+  sections: SectionPhase[],
+  focus: Match | null | undefined,
+  maintenant: Date = new Date(),
+): string | null {
+  const jours = s.jours.map((j) => j.code).filter((c) => joursCompetition(s, "5v5").includes(c));
+  if (jours.length === 0) return null;
+  const duFocus = jourDuMatch(s, focus);
+  if (duFocus && jours.includes(duFocus)) return duFocus;
+  const aujourdhui = jourDeDate(s, maintenant.toISOString());
+  if (aujourdhui && jours.includes(aujourdhui)) return aujourdhui;
+  const matchs = sections.flatMap((sec) => sec.groupes.flatMap((c) => c.matchs));
+  if (matchs.length > 0 && matchs.every((m) => m.status === "finished")) return jours[jours.length - 1];
+  return jours[0];
 }
 
 /** Jour (code) d'un match d'après la structure. */

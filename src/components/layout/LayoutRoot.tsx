@@ -4,7 +4,6 @@ import Tabs from "../navigation/Tabs";
 
 type Props = {
   children: React.ReactNode;
-  topBarContent?: React.ReactNode;
   /**
    * Rend l'enfant bord à bord et lui donne la hauteur exacte restante entre la
    * TopBar et les Tabs, à lui de gérer son propre défilement. Sans ça, le
@@ -14,7 +13,8 @@ type Props = {
   fullBleed?: boolean;
 };
 
-export default function LayoutRoot({ children, topBarContent, fullBleed }: Props) {
+// Spec ux-nav-onglets-debordement-vers-plus R5 : plus de contenu injecté dans la TopBar.
+export default function LayoutRoot({ children, fullBleed }: Props) {
   return (
     <div
       className={`bg-slate-950 text-slate-100 flex flex-col print:block print:bg-white print:text-black ${
@@ -23,7 +23,7 @@ export default function LayoutRoot({ children, topBarContent, fullBleed }: Props
     >
       {/* print:hidden : navigation (et menus déroulants de la TopBar, rendus dans son arbre) absente de toute impression. */}
       <div className="sticky top-0 z-[200] bg-slate-950/95 backdrop-blur print:hidden">
-        <TopBar>{topBarContent}</TopBar>
+        <TopBar />
       </div>
       {fullBleed ? (
         <main className="flex-1 min-h-0 pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">

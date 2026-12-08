@@ -7,6 +7,8 @@ import {
   jourDeDate,
 } from "./structureTournoi";
 import { tournamentDateKey } from "./tournamentDate";
+import { estLibellePlaceholder, libelleEquipe, libelleGroupe, libelleGroupeDuMatch } from "./libelles";
+import { MENTION_HORAIRE_INCERTAIN } from "./planningItems";
 
 /**
  * Planning calendaire générique, piloté par la structure du tournoi
@@ -21,11 +23,29 @@ export type BarreCalendrier = {
   fin: string;
   type: "match" | "activite";
   couleur: string;
+  /** R3 (spec ux-planning-calendaire-et-timeline) : libellé complet (« vs La Roche », « Repas »). */
   libelle: string;
+  /** R3 : repli si la barre est trop étroite (« 5v5 », « R »). */
+  libelleCourt: string;
+  /** « Repas · 11:20–12:00 », mention d'horaire incertain en fin si besoin. */
   infobulle: string;
+  /** Créneau marqué `horaireIncertain` (spec planning-repas-j2-conflits-phases-finales R2). */
+  incertain?: boolean;
 };
 
-export type LigneCalendrier = { cle: string; libelle: string; barres: BarreCalendrier[] };
+/**
+ * `type` (spec ux-libelles-placeholders-groupes-statuts, R3) : « equipe » pour une équipe réelle,
+ * « groupe » pour une ligne qui regroupe les matchs aux équipes encore à déterminer.
+ */
+export type LigneCalendrier = {
+  cle: string;
+  libelle: string;
+  type: "equipe" | "groupe";
+  barres: BarreCalendrier[];
+};
+
+/** Libellé de la ligne des matchs sans groupe dont une équipe est à déterminer. */
+export const LIGNE_A_DETERMINER = "À déterminer";
 
 export type LegendeCalendrier = { couleur: string; libelle: string };
 
@@ -63,18 +83,75 @@ export function ajouterMinutes(hhmm: string, n: number): string {
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
 
+/** « 11:20–12:00 » (tiret demi-cadratin, comme `plageHoraire` de la liste). */
+function plage(debut: string, fin: string): string {
+  return `${debut}–${fin}`;
+}
+
 /**
- * Jour affiché par défaut : celui d'aujourd'hui (Paris), sinon le dernier si
- * le tournoi est passé, sinon le premier.
+ * R1 (spec ux-planning-calendaire-et-timeline) : minute à placer au bord gauche de la zone
+ * visible du graphique. Jour affiché = aujourd'hui → min(maintenant − 30, premier début du
+ * jour) ; sinon premier début du jour − 15. Bornée à l'axe ; début de l'axe sans barre.
  */
-export function jourParDefaut(s: StructureTournoi | null | undefined, maintenant: Date): string | null {
-  const jours = s?.jours ?? [];
-  if (jours.length === 0) return null;
-  const aujourdhui = tournamentDateKey(maintenant);
-  const duJour = jours.find((j) => j.date === aujourdhui);
-  if (duJour) return duJour.code;
-  const dernier = jours[jours.length - 1];
-  return aujourdhui > dernier.date ? dernier.code : jours[0].code;
+export function minuteDefilementInitial(cal: Calendrier, estAujourdhui: boolean, minuteCourante: number): number {
+  let premier: number | null = null;
+  for (const l of cal.lignes) {
+    for (const b of l.barres) {
+      const m = enMinutes(b.debut);
+      if (premier === null || m < premier) premier = m;
+    }
+  }
+  if (premier === null) return cal.axe.debut;
+  const cible = estAujourdhui ? Math.min(minuteCourante - 30, premier) : premier - 15;
+  return Math.min(Math.max(cible, cal.axe.debut), cal.axe.fin);
+}
+
+export const HAUTEUR_LIGNE_MIN = 44;
+export const HAUTEUR_LIGNE_MAX = 64;
+/** En-tête des heures et marge basse du SVG, retranchés de la hauteur disponible. */
+export const HAUTEUR_ENTETE_CALENDRIER = 36;
+const MARGE_BAS_CALENDRIER = 10;
+
+/**
+ * R5 : hauteur d'une ligne pour que la grille occupe la hauteur disponible,
+ * bornée à [44, 64] px (au-delà, du vide plutôt que des barres géantes).
+ */
+export function hauteurLigne(hauteurDispo: number, nbLignes: number): number {
+  if (nbLignes <= 0 || !Number.isFinite(hauteurDispo)) return HAUTEUR_LIGNE_MIN;
+  const brute = Math.floor((hauteurDispo - HAUTEUR_ENTETE_CALENDRIER - MARGE_BAS_CALENDRIER) / nbLignes);
+  return Math.min(HAUTEUR_LIGNE_MAX, Math.max(HAUTEUR_LIGNE_MIN, brute));
+}
+
+/** Largeur estimée d'un caractère à 9 px (gras) et marge intérieure totale d'une barre. */
+const LARGEUR_CARACTERE = 5.5;
+const MARGE_BARRE = 8;
+
+/** R3 : libellé complet s'il tient dans la barre, sinon le court, sinon rien. */
+export function libelleBarre(b: Pick<BarreCalendrier, "libelle" | "libelleCourt">, largeurPx: number): string | null {
+  const tient = (t: string) => t.length > 0 && t.length * LARGEUR_CARACTERE + MARGE_BARRE <= largeurPx;
+  if (tient(b.libelle)) return b.libelle;
+  if (tient(b.libelleCourt)) return b.libelleCourt;
+  return null;
+}
+
+/** Déplacé dans `structureTournoi.ts` (spec ux-dates-heures-multi-jours, Arch D2) ; ré-exporté ici. */
+export { jourParDefaut } from "./structureTournoi";
+
+/**
+ * R5 (spec ux-dates-heures-multi-jours) : position de la ligne « Maintenant » en minutes
+ * depuis minuit, ou null si le jour affiché n'est pas aujourd'hui (Paris) ou si l'heure
+ * sort de l'axe.
+ */
+export function minuteMaintenant(
+  s: StructureTournoi | null | undefined,
+  codeJour: string | null,
+  maintenant: Date,
+  axe: { debut: number; fin: number },
+): number | null {
+  const jour = s?.jours.find((j) => j.code === codeJour);
+  if (!jour || jour.date !== tournamentDateKey(maintenant)) return null;
+  const minute = enMinutes(heureParis(maintenant.toISOString()) ?? "00:00");
+  return minute >= axe.debut && minute <= axe.fin ? minute : null;
 }
 
 function typeMatch(m: Match): TypeCompetition {
@@ -91,15 +168,28 @@ export function construireCalendrier(
   if (!s || !jour) return { axe: { ...AXE_REPLI }, lignes: [], legende: [] };
 
   const lignes = new Map<string, LigneCalendrier>();
-  const ligne = (nom: string) => {
-    const cle = nom.trim().toLowerCase();
+  const ligne = (nom: string, type: LigneCalendrier["type"] = "equipe") => {
+    // Clé d'une ligne d'équipe inchangée (nom en minuscules) ; préfixe pour les groupes.
+    const cle = type === "equipe" ? nom.trim().toLowerCase() : `groupe:${nom.trim().toLowerCase()}`;
     let l = lignes.get(cle);
     if (!l) {
-      l = { cle, libelle: nom.trim(), barres: [] };
+      l = { cle, libelle: nom.trim(), type, barres: [] };
       lignes.set(cle, l);
     }
     return l;
   };
+  // R3 : ordre des lignes de groupe = ordre de la structure (phase puis groupe).
+  const ordreGroupe = new Map<string, number>();
+  [...(s.phases ?? [])]
+    .sort((a, b) => a.ordre - b.ordre)
+    .forEach((p, ip) =>
+      [...p.groupes]
+        .sort((a, b) => a.ordre - b.ordre)
+        .forEach((g, ig) => {
+          const cle = `groupe:${libelleGroupe(g).trim().toLowerCase()}`;
+          if (!ordreGroupe.has(cle)) ordreGroupe.set(cle, ip * 1000 + ig);
+        }),
+    );
   const typesMatch = new Set<TypeCompetition>();
   const activites = new Set<number>();
 
@@ -112,19 +202,36 @@ export function construireCalendrier(
     const type = typeMatch(m);
     const fin = ajouterMinutes(debut, dureeMatchMin(s, type));
     typesMatch.add(type);
+    const phase = m.phase ? `${m.phase} · ` : "";
+    const barre = (adversaire: string): BarreCalendrier => ({
+      debut,
+      fin,
+      type: "match",
+      couleur: COULEUR_MATCH_HEX[type],
+      libelle: `vs ${libelleEquipe(adversaire)}`,
+      libelleCourt: type,
+      infobulle: `Match ${type} · ${phase}${plage(debut, fin)} · vs ${libelleEquipe(adversaire)}`,
+    });
+    // R3 : un côté à déterminer n'ouvre pas de ligne à son libellé d'attente ; le match
+    // apparaît une seule fois sur la ligne de son groupe (« À déterminer » sans groupe).
+    let surLigneGroupe = false;
     for (const [equipe, adversaire] of [
       [m.teamA, m.teamB],
       [m.teamB, m.teamA],
     ] as const) {
       if (!equipe?.trim()) continue;
-      const phase = m.phase ? `${m.phase} · ` : "";
-      ligne(equipe).barres.push({
-        debut,
-        fin,
-        type: "match",
-        couleur: COULEUR_MATCH_HEX[type],
-        libelle: type,
-        infobulle: `Match ${type} · ${phase}${debut}-${fin} · vs ${adversaire}`,
+      if (!estLibellePlaceholder(equipe)) {
+        ligne(equipe).barres.push(barre(adversaire));
+        continue;
+      }
+      if (surLigneGroupe) continue;
+      surLigneGroupe = true;
+      const groupe = libelleGroupeDuMatch(s, m) ?? LIGNE_A_DETERMINER;
+      const affiche = `${libelleEquipe(m.teamA)} vs ${libelleEquipe(m.teamB)}`;
+      ligne(groupe, "groupe").barres.push({
+        ...barre(adversaire),
+        libelle: affiche,
+        infobulle: `Match ${type} · ${phase}${plage(debut, fin)} · ${affiche}`,
       });
     }
   }
@@ -135,13 +242,18 @@ export function construireCalendrier(
     const fin = heureParis(c.fin);
     if (!debut || !fin) continue;
     activites.add(c.activiteId);
-    ligne(c.equipeNom).barres.push({
+    const enAttente = estLibellePlaceholder(c.equipeNom);
+    const label = c.activiteLabel.trim();
+    const incertain = c.horaireIncertain === true;
+    ligne(enAttente ? LIGNE_A_DETERMINER : c.equipeNom, enAttente ? "groupe" : "equipe").barres.push({
       debut,
       fin,
       type: "activite",
       couleur: couleurActiviteHex(s, c.activiteId),
-      libelle: c.activiteLabel.trim().charAt(0).toUpperCase() || "A",
-      infobulle: `${c.activiteLabel} · ${debut}-${fin}`,
+      libelle: label || "Activité",
+      libelleCourt: label.charAt(0).toUpperCase() || "A",
+      infobulle: `${label || "Activité"} · ${plage(debut, fin)}${incertain ? ` · ${MENTION_HORAIRE_INCERTAIN}` : ""}`,
+      ...(incertain ? { incertain: true } : {}),
     });
   }
 
@@ -164,9 +276,19 @@ export function construireCalendrier(
     if (activites.has(a.id)) legende.push({ couleur: couleurActiviteHex(s, a.id), libelle: a.label });
   }
 
+  // Équipes (ordre alphabétique), puis groupes (ordre de la structure), « À déterminer » en dernier.
+  const rangGroupe = (l: LigneCalendrier) =>
+    l.libelle === LIGNE_A_DETERMINER ? Number.MAX_SAFE_INTEGER : (ordreGroupe.get(l.cle) ?? Number.MAX_SAFE_INTEGER - 1);
   const triees = [...lignes.values()]
     .map((l) => ({ ...l, barres: [...l.barres].sort((a, b) => enMinutes(a.debut) - enMinutes(b.debut)) }))
-    .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr-FR"));
+    .sort((a, b) => {
+      if (a.type !== b.type) return a.type === "equipe" ? -1 : 1;
+      if (a.type === "groupe") {
+        const d = rangGroupe(a) - rangGroupe(b);
+        if (d !== 0) return d;
+      }
+      return a.libelle.localeCompare(b.libelle, "fr-FR");
+    });
 
   return { axe: { debut: debutAxe, fin: finAxe }, lignes: triees, legende };
 }

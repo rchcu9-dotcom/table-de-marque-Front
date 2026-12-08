@@ -2,9 +2,11 @@ import React from "react";
 import HexBadge from "../ds/HexBadge";
 import type { Match } from "../../api/match";
 import { resolveTeamLabel } from "../../utils/amicalTeams";
+import { libelleEquipe } from "../../utils/libelles";
 import icon5v5 from "../../assets/icons/nav/fivev5.png";
 import icon3v3 from "../../assets/icons/nav/threev3.png";
 import iconChallenge from "../../assets/icons/nav/challenge.png";
+import { abregerJour, heureCreneau, libelleJourDe } from "../../utils/formatCreneau";
 
 type Props = {
   matches: Match[];
@@ -49,9 +51,9 @@ export default function HorizontalMatchSlider({
   const cardRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
 
   const formatInfo = (match: Match) => {
-    const d = new Date(match.date);
-    const day = d.toLocaleDateString("fr-FR", { weekday: "short" });
-    const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    // Fuseau Europe/Paris (spec ux-dates-heures-multi-jours) ; « Sam. ».
+    const day = abregerJour(libelleJourDe(null, match.date));
+    const time = heureCreneau(match.date);
     const label = match.pouleName || match.pouleCode || "";
     const isScored = (match.status === "finished" || match.status === "ongoing") && match.scoreA !== null && match.scoreB !== null;
     const headerPrimary = isScored ? `${match.scoreA} - ${match.scoreB}` : time;
@@ -93,11 +95,15 @@ export default function HorizontalMatchSlider({
     : "";
 
   return (
-    <div className="relative">
+    // R1 (spec ux-liste-matchs-mobile) : la piste ne déborde jamais de son parent, elle défile.
+    <div className="relative min-w-0 max-w-full">
       <div
         ref={sliderRef}
         data-testid={`${testIdPrefix}-track`}
-        className={`flex gap-3 overflow-x-auto pb-2 scroll-smooth snap-x snap-mandatory ${centered ? "justify-center" : ""} ${desktopGridClass}`}
+        // Centrage par marges automatiques plutôt que `justify-center` : quand les cartes
+        // dépassent la largeur (mobile), `justify-center` rend la 1re carte inatteignable ;
+        // des marges `auto` retombent à 0 et la piste défile normalement.
+        className={`flex gap-3 overflow-x-auto pb-2 scroll-smooth snap-x snap-mandatory ${centered ? "[&>*:first-child]:ml-auto [&>*:last-child]:mr-auto" : ""} ${desktopGridClass}`}
       >
         {matches.map((m) => (
           <div
@@ -184,13 +190,13 @@ export default function HorizontalMatchSlider({
               );
             })()}
             <div className="mt-3 flex items-center justify-between gap-2">
-              <HexBadge name={resolveTeamLabel(m.teamA, m.date, m.jour)} imageUrl={m.teamALogo ?? undefined} size={40} />
+              <HexBadge name={libelleEquipe(resolveTeamLabel(m.teamA, m.date, m.jour))} imageUrl={m.teamALogo ?? undefined} size={40} />
               <div className="flex-1 text-center">
-                <div className={`text-[13px] font-semibold ${winnerClass(m, "A")}`}>{resolveTeamLabel(m.teamA, m.date, m.jour)}</div>
+                <div className={`text-[13px] font-semibold ${winnerClass(m, "A")}`}>{libelleEquipe(resolveTeamLabel(m.teamA, m.date, m.jour))}</div>
                 <div className="text-[11px] text-slate-500">vs</div>
-                <div className={`text-[13px] font-semibold ${winnerClass(m, "B")}`}>{resolveTeamLabel(m.teamB, m.date, m.jour)}</div>
+                <div className={`text-[13px] font-semibold ${winnerClass(m, "B")}`}>{libelleEquipe(resolveTeamLabel(m.teamB, m.date, m.jour))}</div>
               </div>
-              <HexBadge name={resolveTeamLabel(m.teamB, m.date, m.jour)} imageUrl={m.teamBLogo ?? undefined} size={40} />
+              <HexBadge name={libelleEquipe(resolveTeamLabel(m.teamB, m.date, m.jour))} imageUrl={m.teamBLogo ?? undefined} size={40} />
             </div>
           </div>
         ))}

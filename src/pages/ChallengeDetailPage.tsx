@@ -209,7 +209,7 @@ export default function ChallengeDetailPage() {
             items={[
               { label: "Accueil", path: "/" },
               { label: "Challenge", path: "/challenge" },
-              { label: team?.name ?? data?.equipeName ?? id ?? "Equipe" },
+              { label: team?.name ?? data?.equipeName ?? id ?? "Équipe" },
             ]}
           />
           <div className="rounded-xl border border-slate-800 bg-slate-950/90 backdrop-blur p-3 flex items-center gap-3 shadow-md shadow-slate-950">

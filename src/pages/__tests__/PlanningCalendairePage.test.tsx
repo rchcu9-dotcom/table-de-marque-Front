@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -210,5 +210,33 @@ describe("PlanningCalendairePage", () => {
       expect(screen.getByText("H4")).toBeInTheDocument();
       expect(screen.queryByText("Vain. G3-H4")).not.toBeInTheDocument();
     });
+  });
+});
+
+// Spec ux-dates-heures-multi-jours — R5 / CA5 : la ligne « maintenant » n'apparaît que le jour affiché = aujourd'hui.
+describe("PlanningCalendairePage — ligne « maintenant » (CA5)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("hors tournoi (6 décembre) : ni ligne ni légende « maintenant »", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T10:00:00Z"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Samedi" }));
+    expect(screen.queryByTestId("ligne-maintenant")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("legende-maintenant")).not.toBeInTheDocument();
+  });
+
+  it("le samedi du tournoi dans l'amplitude : ligne et légende présentes, absentes sur l'onglet dimanche", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-23T09:30:00Z"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Samedi" }));
+    expect(screen.getByTestId("ligne-maintenant")).toBeInTheDocument();
+    expect(screen.getByTestId("legende-maintenant")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dimanche" }));
+    expect(screen.queryByTestId("ligne-maintenant")).not.toBeInTheDocument();
   });
 });

@@ -201,9 +201,9 @@ describe("getInscriptionMenuItems", () => {
 
 describe("getTournamentTabItems", () => {
   const items: TabItem[] = [
-    { id: "home", label: "Accueil", shortLabel: "Accueil", path: "/" },
-    { id: "planning", label: "Planning", shortLabel: "Planning", path: "/planning", tournamentContent: true },
-    { id: "tournament", label: "Tournoi 5v5", shortLabel: "5v5", path: "/tournament/5v5", tournamentContent: true },
+    { id: "home", label: "Accueil", shortLabel: "Accueil", path: "/", iconUrl: "home.png" },
+    { id: "planning", label: "Planning", shortLabel: "Planning", path: "/planning", iconUrl: "planning.png", tournamentContent: true },
+    { id: "tournament", label: "Tournoi 5v5", shortLabel: "5v5", path: "/tournament/5v5", iconUrl: "fivev5.png", tournamentContent: true },
   ];
 
   it("garde les items non-tournamentContent quels que soient le rôle et l'étape", () => {

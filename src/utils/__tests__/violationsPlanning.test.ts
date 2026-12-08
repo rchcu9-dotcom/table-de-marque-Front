@@ -64,6 +64,7 @@ describe("ORDRE_TYPES / LIBELLE_TYPE (S12)", () => {
       "EQUIPES_FICTIVES",
       "DELAI",
       "HORS_HORAIRES",
+      "CONFLIT_POSSIBLE",
     ]);
   });
 
@@ -75,6 +76,29 @@ describe("ORDRE_TYPES / LIBELLE_TYPE (S12)", () => {
       EQUIPES_FICTIVES: "Équipes fictives",
       DELAI: "Délais insuffisants",
       HORS_HORAIRES: "Hors horaires",
+      CONFLIT_POSSIBLE: "Conflits possibles selon classement",
+    });
+  });
+});
+
+describe("CONFLIT_POSSIBLE (passe UX 2026-12-06, lot B)", () => {
+  it("groupe d'avertissement placé en dernier, après les autres avertissements", () => {
+    const groupes = grouperViolations([
+      violation({ id: "cp", type: "CONFLIT_POSSIBLE" }),
+      violation({ id: "d1", type: "DELAI" }),
+      violation({ id: "c1", type: "CHEVAUCHEMENT" }),
+    ]);
+    expect(groupes.map((g) => [g.type, g.gravite])).toEqual([
+      ["CHEVAUCHEMENT", "bloquante"],
+      ["DELAI", "avertissement"],
+      ["CONFLIT_POSSIBLE", "avertissement"],
+    ]);
+  });
+
+  it("compté comme avertissement", () => {
+    expect(compterParGravite([violation({ id: "cp", type: "CONFLIT_POSSIBLE" })])).toEqual({
+      bloquantes: 0,
+      avertissements: 1,
     });
   });
 });

@@ -29,11 +29,11 @@ const railSmallIce: MatchCard[] = [
   { id: "s-1", teamA: "Rennes", teamB: "Challenge", logoA: "RC", logoB: "C", value: "En cours", status: "ongoing" },
   { id: "s-2", teamA: "Meudon", teamB: "Challenge", logoA: "MD", logoB: "C", value: "18:55", status: "planned" },
   { id: "s-3", teamA: "Dammarie", teamB: "3v3", logoA: "DB", logoB: "3", value: "19:10", status: "planned" },
-  { id: "s-4", teamA: "Neuilly", teamB: "Challenge", logoA: "NL", logoB: "C", value: "Termine", status: "finished" },
+  { id: "s-4", teamA: "Neuilly", teamB: "Challenge", logoA: "NL", logoB: "C", value: "Terminé", status: "finished" },
 ];
 
 const teams: TeamTile[] = [
-  { id: "t1", name: "Rennes Cormorans", shortName: "RC", note: "Equipe suivie" },
+  { id: "t1", name: "Rennes Cormorans", shortName: "RC", note: "Équipe suivie" },
   { id: "t2", name: "Le Havre Wildocks", shortName: "LH", note: "Bloc defensif solide" },
   { id: "t3", name: "Meyrin HC", shortName: "MY", note: "Transitions rapides" },
   { id: "t4", name: "Dammarie Bears", shortName: "DB", note: "Rythme regulier" },
@@ -163,7 +163,7 @@ function Rail({
                       : "text-slate-300"
                 }`}
               >
-                {card.status === "ongoing" ? "En cours" : card.status === "finished" ? "Termine" : "A venir"}
+                {card.status === "ongoing" ? "En direct" : card.status === "finished" ? "Terminé" : "À venir"}
               </span>
               <span className="font-mono text-base font-semibold text-slate-100">{card.value}</span>
             </div>
@@ -282,7 +282,7 @@ export default function Accueil2KiosquePage() {
         </header>
 
         <section className="space-y-4 rounded-2xl border border-slate-700 bg-slate-950/70 p-4 backdrop-blur-sm">
-          <h2 className="text-lg font-semibold text-slate-100">Momentum</h2>
+          <h2 className="text-lg font-semibold text-slate-100">En ce moment</h2>
           <Rail
             title="5v5"
             cards={rail5v5}
@@ -329,7 +329,7 @@ export default function Accueil2KiosquePage() {
             <p className="mt-1 text-sm text-emerald-300">Dernier: Rennes 3 - 1 Dammarie</p>
           </article>
           <article className={`kiosk-story rounded-xl border border-slate-700 bg-slate-900/75 p-3 ${storyIn || reducedMotion ? "in" : ""}`} style={{ transitionDelay: reducedMotion ? "0ms" : "90ms" }}>
-            <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Mon equipe</p>
+            <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Mon équipe</p>
             <div className="mt-2 flex items-center gap-2">
               <Logo value="RC" />
               <span className="text-sm text-slate-100">Rennes Cormorans</span>
@@ -344,7 +344,7 @@ export default function Accueil2KiosquePage() {
         </section>
 
         <section className="rounded-2xl border border-slate-700 bg-slate-950/70 p-4 backdrop-blur-sm">
-          <h2 className="mb-3 text-lg font-semibold text-slate-100">Equipes</h2>
+          <h2 className="mb-3 text-lg font-semibold text-slate-100">Équipes</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {teams.map((team) => (
               <article

@@ -140,11 +140,17 @@ export type MockBackOptions = {
   /**
    * Page Tournoi 5v5 pilotée par la formule (spec tournoi-5v5-selon-formule-sportive) :
    * GET /tournoi/structure renvoie `structure`, GET /tournoi/classements-groupes
-   * `classementsGroupes` (défaut []), GET /tournoi/creneaux-activite []. GET /matches,
+   * `classementsGroupes` (défaut []), GET /tournoi/creneaux-activite `creneauxActivite`
+   * (défaut [], filtre `equipeId` appliqué ; spec ux-accueil-blocs-selon-formule). GET /matches,
    * /matches/momentum et /matches/:id servent `matches` (filtres `competition` et
    * `teamId` appliqués comme le back). Sans cette option : comportement inchangé.
    */
-  tournoi5v5?: { structure: unknown; matches: Match[]; classementsGroupes?: unknown[] };
+  tournoi5v5?: {
+    structure: unknown;
+    matches: Match[];
+    classementsGroupes?: unknown[];
+    creneauxActivite?: Array<{ equipeId: number | null } & Record<string, unknown>>;
+  };
 };
 
 export type MockGrille = {
@@ -552,7 +558,11 @@ export async function startMockBack(
       };
       if (url.pathname === "/tournoi/structure") return json(200, t5.structure);
       if (url.pathname === "/tournoi/classements-groupes") return json(200, t5.classementsGroupes ?? []);
-      if (url.pathname === "/tournoi/creneaux-activite") return json(200, []);
+      if (url.pathname === "/tournoi/creneaux-activite") {
+        const equipeId = url.searchParams.get("equipeId");
+        const creneaux = t5.creneauxActivite ?? [];
+        return json(200, equipeId ? creneaux.filter((c) => String(c.equipeId) === equipeId) : creneaux);
+      }
       if (url.pathname === "/matches" || url.pathname === "/matches/momentum") return json(200, filtrer());
       const unMatch = /^\/matches\/([^/]+)$/.exec(url.pathname);
       if (unMatch && unMatch[1] !== "stream") {
@@ -579,18 +589,21 @@ export async function startMockBack(
         res.write(`data: ${JSON.stringify(data)}\n\n`);
       };
 
-      // event initial
+      // Avec `tournoi5v5`, le flux sert les mêmes matchs que GET /matches, sans le
+      // match « Mock A – Mock B » en cours qui fausserait l'état du tournoi
+      // (spec ux-accueil-blocs-selon-formule : bandeau et blocs dépendent de l'état réel).
+      const t5 = options.tournoi5v5;
       setTimeout(() => {
         send({
           type: "matches",
-          matches,
-          diff: { changed: true, added: ["1"], updated: [], removed: [] },
+          matches: t5 ? t5.matches : matches,
+          diff: { changed: true, added: t5 ? t5.matches.map((m) => m.id) : ["1"], updated: [], removed: [] },
           timestamp: Date.now(),
         });
       }, 50);
 
       // but après 1s
-      setTimeout(() => {
+      if (!t5) setTimeout(() => {
         matches[0] = { ...matches[0], scoreA: 1, scoreB: 0 };
         send({
           type: "matches",

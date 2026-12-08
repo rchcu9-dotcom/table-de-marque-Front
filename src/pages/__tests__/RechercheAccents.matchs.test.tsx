@@ -80,8 +80,8 @@ beforeEach(() => {
 const visible = (nom: string) => screen.queryAllByText(nom).length > 0;
 
 describe.each([
-  ["PlanningPage", PlanningPage, /Equipe, poule, activité/],
-  ["ThreeVThreePage", ThreeVThreePage, /Equipe, poule/],
+  ["PlanningPage", PlanningPage, /Équipe, poule, activité/],
+  ["ThreeVThreePage", ThreeVThreePage, /Équipe, poule/],
 ] as const)("%s — recherche insensible aux accents", (_nom, Page, placeholder) => {
   function rendre() {
     render(

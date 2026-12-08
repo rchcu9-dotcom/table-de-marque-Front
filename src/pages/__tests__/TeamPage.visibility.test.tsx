@@ -241,3 +241,38 @@ describe("TeamPage visibility by global tournament progress", () => {
     expect(screen.getByTestId("team-classement-j1")).toHaveClass("order-3");
   });
 });
+
+// Spec ux-dates-heures-multi-jours — R3 / CA2 : intercalaire de jour dans les listes multi-jours.
+describe("TeamPage — intercalaires de jour (R3, CA2)", () => {
+  beforeAll(async () => {
+    TeamPage = (await import("../TeamPage")).default;
+  });
+
+  it("liste sur deux jours : un intercalaire avant chaque jour, le match de dimanche 08:00 sous « Dimanche 24 mai »", () => {
+    mockMatches = [
+      buildMatch("s1", "2026-05-23T16:00:00Z", "Rennes", "Paris", "planned", null, null),
+      buildMatch("d1", "2026-05-24T06:00:00Z", "Rennes", "Lyon", "planned", null, null),
+    ];
+    renderPageAt("/teams/Rennes");
+
+    const prochains = screen.getByTestId("team-prochains");
+    const intercalaires = Array.from(prochains.querySelectorAll('[data-testid="intercalaire-jour"]'));
+    expect(intercalaires.map((el) => el.getAttribute("aria-label"))).toEqual(["Samedi 23 mai", "Dimanche 24 mai"]);
+    const dimanche = intercalaires[1];
+    const texteApres = Array.from(prochains.children)
+      .slice(Array.from(prochains.children).indexOf(dimanche as Element) + 1)
+      .map((el) => el.textContent)
+      .join(" ");
+    expect(texteApres).toContain("Lyon");
+    expect(texteApres).not.toContain("Paris");
+  });
+
+  it("liste sur un seul jour : aucun intercalaire", () => {
+    mockMatches = [
+      buildMatch("s1", "2026-05-23T08:00:00Z", "Rennes", "Paris", "planned", null, null),
+      buildMatch("s2", "2026-05-23T12:00:00Z", "Rennes", "Lyon", "planned", null, null),
+    ];
+    renderPageAt("/teams/Rennes");
+    expect(screen.getByTestId("team-prochains").querySelector('[data-testid="intercalaire-jour"]')).toBeNull();
+  });
+});

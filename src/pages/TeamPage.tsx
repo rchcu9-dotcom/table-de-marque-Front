@@ -1,3 +1,5 @@
+import PastilleAttente from "../components/ds/PastilleAttente";
+import { estLibellePlaceholder, libellePlaceholder } from "../utils/libelles";
 import React from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -8,17 +10,30 @@ import { useMatches } from "../hooks/useMatches";
 import { useTeams } from "../hooks/useTeams";
 import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
 import { useStructureTournoi } from "../hooks/useStructureTournoi";
-import { libelleJour } from "../utils/structureTournoi";
-import { plageHoraire } from "../utils/planningItems";
+import type { ElementPlanning } from "../utils/planningItems";
 import type { Match } from "../api/match";
+import type { StructureTournoi } from "../api/tournoi";
 import { fetchClassementByPoule, type ClassementEntry } from "../api/classement";
 import { usePlayersByEquipe } from "../hooks/usePlayers";
 import { useJ3FinalSquares } from "../hooks/useClassement";
 import icon5v5 from "../assets/icons/nav/fivev5.png";
 import icon3v3 from "../assets/icons/nav/threev3.png";
 import iconChallenge from "../assets/icons/nav/challenge.png";
+import iconVitesse from "../assets/icons/nav/vitesse.png";
+import iconTir from "../assets/icons/nav/tir.png";
+import iconAgilite from "../assets/icons/nav/agilite.png";
 import { useChallengeByEquipe } from "../hooks/useChallengeByEquipe";
-import type { ChallengeAttempt } from "../api/challenge";
+import { useClassementsGroupes } from "../hooks/useClassementsGroupes";
+import { useMaintenant } from "../hooks/useMaintenant";
+import { estModeGraphe } from "../utils/tableau5v5";
+import {
+  aDesResultatsChallenge,
+  filProchains,
+  groupesDeLEquipe,
+  meilleursChallenge,
+} from "../utils/ficheEquipe";
+import CarteGroupeEquipe from "../components/equipe/CarteGroupeEquipe";
+import LigneActiviteEquipe from "../components/equipe/LigneActiviteEquipe";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { usePartenaires } from "../hooks/usePartenaires";
 import SponsorFooter from "../components/sponsors/SponsorFooter";
@@ -26,6 +41,8 @@ import NamingBadge from "../components/sponsors/NamingBadge";
 import { getNamingPartnerForCode } from "../utils/namingPartners";
 import { formatTournamentDayKey, tournamentDateKey } from "../utils/tournamentDate";
 import { resolveTeamLabel } from "../utils/amicalTeams";
+import { grouperParJour, heureCreneau } from "../utils/formatCreneau";
+import IntercalaireJour from "../components/dates/IntercalaireJour";
 
 type RankedPlayer = {
   name: string;
@@ -41,9 +58,10 @@ type TeamClassementRow = ClassementEntry & {
 };
 
 const ICONS = {
-  vitesse: "https://drive.google.com/thumbnail?id=1rg6fHxVUWLBB5N5B27lTDW8gp0Pl9bxj&sz=w64",
-  tir: "https://drive.google.com/thumbnail?id=1Q5PEpy7rvatLWo9thWj9TFuyjJqEFqRx&sz=w64",
-  glisse: "https://drive.google.com/thumbnail?id=188Qsqx1zJv0WdYqJzrVCCIN-ufK6MkQe&sz=w64",
+  // Icônes d'atelier du bundle (spec ux-etats-vides-et-microcopie, R5).
+  vitesse: iconVitesse,
+  tir: iconTir,
+  glisse: iconAgilite,
   classe: "https://drive.google.com/thumbnail?id=1S3WIVUjU9DA0-4eHOg2tEIjBtAmcK9Dr&sz=w64",
 };
 
@@ -148,7 +166,17 @@ export default function TeamPage() {
     return (creneauxPublics ?? []).filter((c) => normalizeTeamName(c.equipeNom) === needle);
   }, [creneauxPublics, teamName]);
   const { data: partenairesData } = usePartenaires();
-  const namingPartners = (partenairesData ?? []).filter((p) => p.type === "naming");
+  const namingPartners = React.useMemo(
+    () => (partenairesData ?? []).filter((p) => p.type === "naming"),
+    [partenairesData],
+  );
+  const maintenant = useMaintenant();
+  // D1 (spec ux-fiche-equipe-selon-formule) : graphe de phases → cartes par groupe ;
+  // sinon (édition 2026) repli sur les cartes « Jour n » et leurs requêtes legacy.
+  const modeGraphe = estModeGraphe(structure, matches);
+  const { data: classementsGroupes, isLoading: classementsGroupesEnChargement } = useClassementsGroupes({
+    enabled: modeGraphe,
+  });
 
   const filtered = React.useMemo(() => {
     if (!matches) return [];
@@ -176,22 +204,27 @@ export default function TeamPage() {
   }, [allTeams, teamName]);
   const players = usePlayersByEquipe(equipeKey || undefined);
   const { data: challengeData } = useChallengeByEquipe(equipeKey || undefined);
-  const gardienJ1 = React.useMemo(() => {
-    if (!challengeData) return { vitesse: [] as ChallengeAttempt[], arret: [] as ChallengeAttempt[] };
-    const j1 = challengeData.jour1 ?? [];
-    return {
-      vitesse: j1.filter((a) => a.atelierId === "atelier-gardien-vitesse"),
-      arret: j1.filter((a) => a.atelierType === "gardien_arret"),
-    };
-  }, [challengeData]);
-  const j3FinalSquares = useJ3FinalSquares();
+  const j3FinalSquares = useJ3FinalSquares({ enabled: !modeGraphe });
   const playerList = React.useMemo(() => {
     const data = players.data;
     return Array.isArray(data) ? data : [];
   }, [players.data]);
+  // D5 / R1 : uniquement les résultats réels de l'équipe, jamais de valeur calculée.
+  const challenge = React.useMemo(
+    () => meilleursChallenge(challengeData?.jour1 ?? [], playerList),
+    [challengeData, playerList],
+  );
   const all5v5 = React.useMemo(
     () => (matches ?? []).filter((m) => (m.competitionType ?? "5v5") === "5v5"),
     [matches],
+  );
+  // D2 / R2-R3 : une carte par groupe de la formule où figure l'équipe.
+  const groupesEquipe = React.useMemo(
+    () =>
+      modeGraphe && structure
+        ? groupesDeLEquipe(structure, all5v5, classementsGroupes ?? [], teamName, namingPartners)
+        : [],
+    [modeGraphe, structure, all5v5, classementsGroupes, teamName, namingPartners],
   );
   const groupedGlobal5v5 = React.useMemo(() => {
     const groups = groupByDay(all5v5);
@@ -220,9 +253,10 @@ export default function TeamPage() {
     () => filtered.filter((m) => (m.competitionType ?? "5v5") === "5v5"),
     [filtered],
   );
-  const showJ1 = !!jour1Global;
-  const showJ2 = !!jour2Global && j1FinishedGlobal;
-  const showJ3 = !!jour3Global && (j2FinishedGlobal || j3StartedGlobal);
+  // R5 : cartes « Jour n » seulement sans graphe de phases.
+  const showJ1 = !modeGraphe && !!jour1Global;
+  const showJ2 = !modeGraphe && !!jour2Global && j1FinishedGlobal;
+  const showJ3 = !modeGraphe && !!jour3Global && (j2FinishedGlobal || j3StartedGlobal);
   const j1MatchSample = filtered5v5.find((m) => dayKeyFromDate(m.date) === jour1Global);
   const j2MatchSample = filtered5v5.find((m) => dayKeyFromDate(m.date) === jour2Global);
   const pouleCodeJ1 = j1MatchSample?.pouleCode ?? j1MatchSample?.pouleName;
@@ -269,7 +303,7 @@ export default function TeamPage() {
   const classementJ1 = useQuery({
     queryKey: ["classement", "team", teamName, "J1", pouleCodeJ1],
     queryFn: () => fetchClassementByPoule(pouleCodeJ1!),
-    enabled: !!pouleCodeJ1,
+    enabled: !!pouleCodeJ1 && !modeGraphe,
     staleTime: 5 * 60_000,
   });
   const classementJ2 = useQuery({
@@ -278,6 +312,11 @@ export default function TeamPage() {
     enabled: !!pouleCodeJ2 && showJ2,
     staleTime: 5 * 60_000,
   });
+  // D4 / R4 : fil unique des matchs à venir et des activités non terminées.
+  const prochains = React.useMemo(
+    () => filProchains(structure, filtered, activitesEquipe, maintenant),
+    [structure, filtered, activitesEquipe, maintenant],
+  );
   const handleMatchSelect = React.useCallback(
     (id: string) => {
       const match = filtered.find((m) => m.id === id);
@@ -298,7 +337,7 @@ export default function TeamPage() {
   if (!teamName) {
     return (
       <div className="p-6 text-slate-100">
-        <p>Equipe introuvable.</p>
+        <p>Équipe introuvable.</p>
       </div>
     );
   }
@@ -362,7 +401,7 @@ export default function TeamPage() {
             <div className="flex items-center gap-4">
               <HexBadge name={teamName} size={68} imageUrl={heroLogo} />
               <div>
-                <p className="text-sm uppercase tracking-[0.08em] text-slate-400">Equipe</p>
+                <p className="text-sm uppercase tracking-[0.08em] text-slate-400">Équipe</p>
                 <h1 className="text-3xl md:text-4xl font-bold text-slate-50">
                   <span className="font-extrabold text-slate-50">{teamName}</span>
                 </h1>
@@ -389,34 +428,48 @@ export default function TeamPage() {
             </Card>
             <Card className="bg-white/5 border-slate-800 backdrop-blur">
               <p className="text-xs text-slate-400">Prochains matchs et activités</p>
-              <div className="flex flex-col gap-2 mt-2">
-                {getUpcoming(filtered).length > 0 ? (
-                  getUpcoming(filtered).map((m) => (
-                    <InlineMatchCard
-                      key={m.id}
-                      match={m}
-                      focusTeam={teamName}
-                      onSelect={handleMatchSelect}
-                    />
-                  ))
+              <div className="flex flex-col gap-2 mt-2" data-testid="team-prochains">
+                {prochains.length > 0 ? (
+                  <ListeParJour<ElementPlanning>
+                    items={prochains}
+                    dateDe={(e) => e.debut}
+                    structure={structure}
+                    renderItem={(e) =>
+                      e.kind === "match" ? (
+                        <InlineMatchCard
+                          key={e.id}
+                          match={e.match}
+                          focusTeam={teamName}
+                          onSelect={handleMatchSelect}
+                        />
+                      ) : (
+                        <LigneActiviteEquipe key={e.id} creneau={e.creneau} />
+                      )
+                    }
+                  />
                 ) : (
-                  <span className="text-slate-500 text-sm">Aucun match à venir</span>
+                  <span className="text-slate-500 text-sm">Aucun match ni activité à venir</span>
                 )}
               </div>
             </Card>
             <Card className="bg-white/5 border-slate-800 backdrop-blur">
               <p className="text-xs text-slate-400">Derniers matchs et activités</p>
-              <div className="flex flex-col gap-2 mt-2">
+              <div className="flex flex-col gap-2 mt-2" data-testid="team-derniers">
                 {getRecent(filtered).length > 0 ? (
-                  getRecent(filtered).map((m) => (
-                    <InlineMatchCard
-                      key={m.id}
-                      match={m}
-                      focusTeam={teamName}
-                      onSelect={handleMatchSelect}
-                      compactChallenge
-                    />
-                  ))
+                  <ListeParJour<Match>
+                    items={getRecent(filtered)}
+                    dateDe={(m) => m.date}
+                    structure={structure}
+                    renderItem={(m) => (
+                      <InlineMatchCard
+                        key={m.id}
+                        match={m}
+                        focusTeam={teamName}
+                        onSelect={handleMatchSelect}
+                        compactChallenge
+                      />
+                    )}
+                  />
                 ) : (
                   <span className="text-slate-500 text-sm">Pas de match joué</span>
                 )}
@@ -427,28 +480,23 @@ export default function TeamPage() {
       </div>
 
       <div className="px-6 md:px-10 pb-12 space-y-10 max-w-6xl mx-auto">
-        <section>
-          <Card className="bg-white/5 border-slate-800 backdrop-blur" data-testid="team-meals">
-            <h4 className="text-sm font-semibold text-slate-100 mb-2">Activités</h4>
-            {activitesEquipe.length === 0 ? (
-              <p className="text-sm text-slate-400">Aucune activité planifiée pour le moment.</p>
-            ) : (
-              <ul className="space-y-2 text-sm text-slate-200">
-                {activitesEquipe.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-3" data-testid="team-activite">
-                    <span>
-                      {libelleJour(structure, c.jour)} · {c.activiteLabel}
-                    </span>
-                    <span>{plageHoraire(c.debut, c.fin)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </section>
-
+        {(!modeGraphe || groupesEquipe.length > 0) && (
         <section className="space-y-4 flex flex-col">
           <h3 className="text-lg font-semibold text-slate-50">Classements</h3>
+
+          {/* D2 / R2-R3 (spec ux-fiche-equipe-selon-formule) : une carte par groupe de la formule. */}
+          {groupesEquipe.map((item) => (
+            <CarteGroupeEquipe
+              key={item.groupe.id}
+              item={item}
+              equipe={teamName}
+              classementEnChargement={classementsGroupesEnChargement}
+              namingPartner={item.groupe.code ? getNamingPartnerForCode(item.groupe.code, namingPartners) : null}
+              renderMatch={(m) => (
+                <InlineMatchCard key={m.id} match={m} focusTeam={teamName} onSelect={handleMatchSelect} />
+              )}
+            />
+          ))}
 
           {showJ1 && (
             <Card className="order-3 bg-white/5 border-slate-800 backdrop-blur space-y-3" data-testid="team-classement-j1">
@@ -470,69 +518,6 @@ export default function TeamPage() {
                 navigate={navigate}
                 showStats
               />
-              <div className="grid gap-3 md:grid-cols-2">
-                <HighlightBlock
-                  title="Joueur - Vitesse (2 meilleurs)"
-                  icon={ICONS.vitesse}
-                  players={playerList.slice(0, 2).map((p, idx) => ({
-                    name: displayName(p),
-                    numero: p.numero,
-                    poste: p.poste,
-                    resultLabel: `${27 + idx * 0.4}s`,
-                    icon: heroLogo,
-                  })) ?? []}
-                />
-                <HighlightBlock
-                  title="Joueur - Adresse au tir (2 meilleurs)"
-                  icon={ICONS.tir}
-                  players={playerList.slice(0, 2).map((p, idx) => ({
-                    name: displayName(p),
-                    numero: p.numero,
-                    poste: p.poste,
-                    resultLabel: `${20 - idx * 3} pts`,
-                    icon: heroLogo,
-                  })) ?? []}
-                />
-                <HighlightBlock
-                  title="Joueur - Agilité (2 meilleurs)"
-                  icon={ICONS.glisse}
-                  players={playerList.slice(0, 2).map((p, idx) => ({
-                    name: displayName(p),
-                    numero: p.numero,
-                    poste: p.poste,
-                    resultLabel: `${30 + idx * 0.8}s`,
-                    icon: heroLogo,
-                  })) ?? []}
-                />
-                <HighlightBlock
-                  title="Gardien - Challenge Atelier"
-                  players={gardienJ1.arret
-                    .filter((a) => a.metrics.type === "gardien_arret")
-                    .sort((a, b) => {
-                      const ta = a.metrics.type === "gardien_arret" ? a.metrics.tempsMs : Infinity;
-                      const tb = b.metrics.type === "gardien_arret" ? b.metrics.tempsMs : Infinity;
-                      return ta - tb;
-                    })
-                    .map((a) => ({
-                      name: a.joueurName,
-                      resultLabel: `${((a.metrics as { type: "gardien_arret"; tempsMs: number }).tempsMs / 1000).toFixed(2)} s`,
-                    }))}
-                />
-                <HighlightBlock
-                  title="Gardien - Challenge Vitesse"
-                  players={gardienJ1.vitesse
-                    .filter((a) => a.metrics.type === "vitesse")
-                    .sort((a, b) => {
-                      const ta = a.metrics.type === "vitesse" ? a.metrics.tempsMs : Infinity;
-                      const tb = b.metrics.type === "vitesse" ? b.metrics.tempsMs : Infinity;
-                      return ta - tb;
-                    })
-                    .map((a) => ({
-                      name: a.joueurName,
-                      resultLabel: `${((a.metrics as { type: "vitesse"; tempsMs: number }).tempsMs / 1000).toFixed(2)} s`,
-                    }))}
-                />
-              </div>
             </Card>
           )}
 
@@ -584,6 +569,21 @@ export default function TeamPage() {
             </Card>
           )}
         </section>
+        )}
+
+        {/* D5 / R1 : résultats réels du challenge, section rendue seulement s'il y en a. */}
+        {aDesResultatsChallenge(challenge) && (
+          <section className="space-y-3" data-testid="team-challenge">
+            <h3 className="text-lg font-semibold text-slate-50">Challenge</h3>
+            <div className="grid gap-3 md:grid-cols-2">
+              <HighlightBlock title="Joueur - Vitesse (2 meilleurs)" icon={ICONS.vitesse} players={challenge.vitesse} />
+              <HighlightBlock title="Joueur - Adresse au tir (2 meilleurs)" icon={ICONS.tir} players={challenge.tir} />
+              <HighlightBlock title="Joueur - Agilité (2 meilleurs)" icon={ICONS.glisse} players={challenge.agilite} />
+              <HighlightBlock title="Gardien - Challenge Atelier" players={challenge.gardienAtelier} />
+              <HighlightBlock title="Gardien - Challenge Vitesse" players={challenge.gardienVitesse} />
+            </div>
+          </section>
+        )}
 
         <section className="space-y-3">
           <h3 className="text-lg font-semibold text-slate-50">Effectif</h3>
@@ -597,6 +597,8 @@ export default function TeamPage() {
 
 function MiniLogo({ name, url }: { name: string; url?: string | null }) {
   const safeName = name ?? "";
+  // R2 (spec ux-libelles-placeholders-groupes-statuts) : pas d'initiales pour une équipe à déterminer.
+  if (estLibellePlaceholder(safeName)) return <PastilleAttente size={20} titre={libellePlaceholder(safeName)} />;
   if (url) {
     return <img src={url} alt={safeName} className="h-5 w-5 rounded-full object-cover flex-shrink-0" />;
   }
@@ -612,14 +614,16 @@ function InlineMatchCard({
   focusTeam,
   onSelect,
   compactChallenge,
+  horaire,
 }: {
   match: Match;
   focusTeam: string;
   onSelect: (id: string) => void;
   compactChallenge?: boolean;
+  /** Libellé horaire déjà formaté (spec ux-dates-heures-multi-jours D4), HH:mm Paris par défaut. */
+  horaire?: string;
 }) {
-  const d = new Date(match.date);
-  const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const time = horaire ?? heureCreneau(match.date);
   const isChallenge = (match.competitionType ?? "").toLowerCase() === "challenge";
   const competitionIcon = getCompetitionIcon(match.competitionType);
   const isScored =
@@ -641,7 +645,7 @@ function InlineMatchCard({
       match.status === "finished"
         ? "Terminé"
         : match.status === "ongoing"
-          ? "En cours"
+          ? "En cours" // carte Challenge (activité) : hors table des statuts de match (R5)
           : time;
     return (
       <div
@@ -780,11 +784,34 @@ function PlayersGrid({ players, loading }: { players?: Array<{ id?: string; name
   );
 }
 
-function getUpcoming(matches: Match[]) {
-  return [...matches]
-    .filter((m) => m.status === "planned")
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-    .slice(0, 10);
+/**
+ * R3 (spec ux-dates-heures-multi-jours) : liste chronologique avec un intercalaire
+ * « Dimanche 30 mai » avant chaque jour dès qu'elle couvre au moins deux jours.
+ */
+function ListeParJour<T>({
+  items,
+  dateDe,
+  structure,
+  renderItem,
+}: {
+  items: T[];
+  /** ISO de l'élément (match ou créneau d'activité, spec ux-fiche-equipe-selon-formule D4). */
+  dateDe: (item: T) => string;
+  structure: StructureTournoi | null | undefined;
+  renderItem: (item: T) => React.ReactNode;
+}) {
+  const groupes = grouperParJour(items, dateDe, structure);
+  if (groupes.length <= 1) return <>{items.map(renderItem)}</>;
+  return (
+    <>
+      {groupes.map((g) => (
+        <React.Fragment key={g.cle}>
+          <IntercalaireJour libelle={g.libelle} />
+          {g.items.map(renderItem)}
+        </React.Fragment>
+      ))}
+    </>
+  );
 }
 
 function getRecent(matches: Match[]) {

@@ -1,13 +1,18 @@
 import type { TabItem } from '../components/navigation/tabsConfig';
 import type { EditionEtape, ProfilRole } from '../api/types/inscription.types';
 import type { StructureTournoi } from '../api/tournoi';
-import { aCompetition } from './structureTournoi';
+import { aContenu } from './structureTournoi';
+// R6 (spec ux-nav-onglets-debordement-vers-plus) : chaque entrée a une icône, plus de repli « 2 lettres ».
+import inscriptionIcon from '../assets/icons/nav/inscription.svg';
+import adminIcon from '../assets/icons/nav/admin.svg';
+import tableDeMarqueIcon from '../assets/icons/nav/table-de-marque.svg';
 
 const INSCRIPTION_ITEM: TabItem = {
   id: 'inscription',
   label: 'Inscription',
   shortLabel: 'Inscription',
   path: '/inscription',
+  iconUrl: inscriptionIcon,
 };
 
 const ADMIN_ITEM: TabItem = {
@@ -15,6 +20,7 @@ const ADMIN_ITEM: TabItem = {
   label: 'Admin',
   shortLabel: 'Admin',
   path: '/admin',
+  iconUrl: adminIcon,
 };
 
 const TABLE_DE_MARQUE_ITEM: TabItem = {
@@ -22,6 +28,7 @@ const TABLE_DE_MARQUE_ITEM: TabItem = {
   label: 'Table de marque',
   shortLabel: 'Table',
   path: '/table-de-marque',
+  iconUrl: tableDeMarqueIcon,
 };
 
 /**
@@ -82,15 +89,8 @@ export function getTournamentTabItems(
  * S'ajoute à la règle `tournamentContent` / `isPlanningPublie`, sans la remplacer.
  */
 function contenuPresent(tab: TabItem, structure: StructureTournoi | null): boolean {
-  switch (tab.requiresContent) {
-    case '5v5':
-    case '3v3':
-      return aCompetition(structure, tab.requiresContent);
-    case 'challenge':
-      return structure?.challenge === true;
-    default:
-      return true;
-  }
+  // Même prédicat que la garde de route `SiCompetition` (spec ux-pages-et-liens-selon-formule A1).
+  return tab.requiresContent ? aContenu(structure, tab.requiresContent) : true;
 }
 
 /**

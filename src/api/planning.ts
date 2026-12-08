@@ -67,7 +67,9 @@ export type ViolationType =
   | "HORS_HORAIRES"
   | "PATINOIRE"
   | "DEPENDANCE"
-  | "EQUIPES_FICTIVES";
+  | "EQUIPES_FICTIVES"
+  /** Spec planning-repas-j2-conflits-phases-finales R1 : avertissement selon classement. */
+  | "CONFLIT_POSSIBLE";
 
 export type ViolationGravite = "bloquante" | "avertissement";
 

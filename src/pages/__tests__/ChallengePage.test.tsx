@@ -121,7 +121,7 @@ function getFinalesSection() {
 }
 
 function getMomentumSection() {
-  return screen.getByText("Momentum Challenge").closest("section") as HTMLElement;
+  return screen.getByText("En ce moment").closest("section") as HTMLElement;
 }
 
 function resetFixtures() {
@@ -217,6 +217,14 @@ vi.mock("../../hooks/useTeams", () => ({
   }),
 }));
 
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { useStructureTournoi2026 } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useStructureTournoi: useStructureTournoi2026 };
+});
+vi.mock("../../hooks/useCreneauxActivitePublics", async () => {
+  const { useAucunCreneauPublic } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useCreneauxActivitePublics: useAucunCreneauPublic };
+});
 vi.mock("../../providers/SelectedTeamProvider", () => ({
   useSelectedTeam: () => ({ selectedTeam: mockSelectedTeam }),
 }));
@@ -227,7 +235,7 @@ describe("ChallengePage", () => {
     (HTMLElement.prototype.scrollTo as ReturnType<typeof vi.fn>).mockClear();
   });
 
-  it("utilise useChallengeJ1Momentum comme source du bloc Momentum Challenge", () => {
+  it("utilise useChallengeJ1Momentum comme source du bloc « En ce moment »", () => {
     mockChallengeMomentumJ1 = [
       buildMomentumEntry({
         teamId: "momentum-team",

@@ -1,3 +1,4 @@
+import { libelleEquipe } from "../utils/libelles";
 import React from "react";
 import { Link } from "react-router-dom";
 import { useMatches } from "../hooks/useMatches";
@@ -5,6 +6,21 @@ import type { Match } from "../api/match";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { ACCUEIL_CRUMB, PLANNING_CRUMB } from "../components/navigation/breadcrumbItems";
+import { useStructureTournoi } from "../hooks/useStructureTournoi";
+import { useMaintenant } from "../hooks/useMaintenant";
+import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
+import {
+  COULEUR_MATCH,
+  badgesType,
+  couleurActivite,
+  jourParDefaut,
+  type CleBadge,
+} from "../utils/structureTournoi";
+import { heureCreneau, libelleOngletJour } from "../utils/formatCreneau";
+import { fusionnerPlanning } from "../utils/planningItems";
+import { construireTimeline } from "../utils/timeline";
+import CarteActivite from "../components/planning/CarteActivite";
+import BadgesTypePlanning from "../components/planning/BadgesTypePlanning";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -109,13 +125,10 @@ function MatchCard({
           <span className="text-xs text-slate-500">
             {match.pouleName ?? match.pouleCode ?? ""}
           </span>
+          {/* R2 (spec ux-planning-calendaire-et-timeline) : teintes communes aux autres vues. */}
           <span
-            className={`text-xs px-1.5 py-0.5 rounded font-mono ${
-              match.competitionType === "5v5"
-                ? "bg-blue-500/20 text-blue-300"
-                : match.competitionType === "3v3"
-                  ? "bg-purple-500/20 text-purple-300"
-                  : "bg-orange-500/20 text-orange-300"
+            className={`text-xs px-1.5 py-0.5 rounded font-mono text-white ${
+              COULEUR_MATCH[match.competitionType === "3v3" ? "3v3" : "5v5"]
             }`}
           >
             {match.competitionType ?? "5v5"}
@@ -138,7 +151,7 @@ function MatchCard({
                 isMyMatch && myTeam === "A" ? "text-white" : "text-slate-200"
               }`}
             >
-              {match.teamA}
+              {libelleEquipe(match.teamA)}
             </span>
           </div>
 
@@ -180,7 +193,7 @@ function MatchCard({
                 isMyMatch && myTeam === "B" ? "text-white" : "text-slate-200"
               }`}
             >
-              {match.teamB}
+              {libelleEquipe(match.teamB)}
             </span>
             {match.teamBLogo && (
               <img
@@ -196,7 +209,7 @@ function MatchCard({
         {match.status === "ongoing" && (
           <div className="mt-2 flex items-center gap-1">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-yellow-400 animate-pulse" />
-            <span className="text-xs text-yellow-300">En cours</span>
+            <span className="text-xs text-yellow-300">En direct</span>
           </div>
         )}
         {match.status === "finished" && result === "win" && (
@@ -217,60 +230,60 @@ function MatchCard({
 // ---------------------------------------------------------------------------
 
 export default function TournamentTimelinePage() {
-  const { data: allMatches } = useMatches();
+  const { data: allMatches, isLoading: matchsEnChargement } = useMatches();
   const { selectedTeam } = useSelectedTeam();
-  const [activeDay, setActiveDay] = React.useState<string>("J1");
+  const { data: structure } = useStructureTournoi();
+  const { data: creneaux } = useCreneauxActivitePublics();
+  const maintenant = useMaintenant();
+  const [selectedDay, setSelectedDay] = React.useState<string | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const timeSlotRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
 
-  // Determine available days
-  const days = React.useMemo(() => {
-    const unique = Array.from(
-      new Set(
-        (allMatches ?? []).map((m) => m.jour ?? "").filter(Boolean)
-      )
-    ).sort();
-    return unique;
-  }, [allMatches]);
-
-  // Auto-set active day based on ongoing/next match
-  React.useEffect(() => {
-    if (!allMatches) return;
-    const now = new Date();
-    const dayWithOngoing = allMatches.find((m) => m.status === "ongoing")?.jour;
-    const dayWithNext = allMatches
-      .filter((m) => m.status === "planned" && new Date(m.date) >= now)
-      .sort(
-        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-      )[0]?.jour;
-    const best = dayWithOngoing ?? dayWithNext ?? days[0] ?? "J1";
-    setActiveDay(best);
-  }, [allMatches, days]);
-
-  // Filter matches for active day (all competitions)
-  const dayMatches = React.useMemo(() => {
-    if (!allMatches) return [];
-    return allMatches
-      .filter((m) => m.jour === activeDay)
-      .sort(
-        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-      );
-  }, [allMatches, activeDay]);
-
-  // Group by time slot (exact datetime string)
-  const timeSlots = React.useMemo(() => {
-    const map = new Map<string, Match[]>();
-    for (const m of dayMatches) {
-      const existing = map.get(m.date) ?? [];
-      existing.push(m);
-      map.set(m.date, existing);
+  // Onglets = jours de la structure (spec ux-dates-heures-multi-jours R1) ;
+  // repli sans structure : codes jour des matchs, libellés = codes.
+  const days = React.useMemo<Array<{ code: string; libelle: string }>>(() => {
+    if (structure?.jours.length) {
+      return structure.jours.map((j) => ({ code: j.code, libelle: libelleOngletJour(j) }));
     }
-    return Array.from(map.entries()).sort(
-      ([a], [b]) => new Date(a).getTime() - new Date(b).getTime()
-    );
-  }, [dayMatches]);
+    return Array.from(new Set((allMatches ?? []).map((m) => m.jour ?? "").filter(Boolean)))
+      .sort()
+      .map((code) => ({ code, libelle: code }));
+  }, [structure, allMatches]);
 
-  // Auto-scroll to current/next match time slot
+  // R4 : jour courant s'il fait partie du tournoi, sinon le premier (avant) ou le dernier (après).
+  const activeDay = selectedDay ?? jourParDefaut(structure, maintenant) ?? days[0]?.code ?? "J1";
+  const setActiveDay = setSelectedDay;
+
+  // R4 (spec ux-planning-calendaire-et-timeline) : filtre de type partagé avec /planning ;
+  // défaut = tous les badges actifs (décision Arch S1). `null` = pas encore modifié.
+  const badges = React.useMemo(() => (structure ? badgesType(structure) : []), [structure]);
+  const [badgeFilter, setBadgeFilter] = React.useState<Set<CleBadge> | null>(null);
+  const badgesActifs = React.useMemo<ReadonlySet<CleBadge> | null>(
+    () => badgeFilter ?? (badges.length ? new Set(badges.map((b) => b.cle)) : null),
+    [badgeFilter, badges],
+  );
+
+  // Matchs et créneaux d'activité du jour, regroupés par heure de début.
+  const elements = React.useMemo(
+    () => fusionnerPlanning(structure, allMatches ?? [], creneaux ?? []),
+    [structure, allMatches, creneaux],
+  );
+  const equipeSuivie = selectedTeam?.id ? normalizeTeam(selectedTeam.id) : null;
+  const timeSlots = React.useMemo(
+    () =>
+      construireTimeline(structure, elements, {
+        jour: activeDay,
+        badges: badgesActifs,
+        estEquipeSuivie: equipeSuivie ? (nom) => normalizeTeam(nom) === equipeSuivie : null,
+      }),
+    [structure, elements, activeDay, badgesActifs, equipeSuivie],
+  );
+  const dayMatches = React.useMemo(
+    () => timeSlots.flatMap((s) => s.elements.flatMap((e) => (e.kind === "match" ? [e.match] : []))),
+    [timeSlots],
+  );
+
+  // Auto-scroll to current/next match time slot (matchs seulement).
   React.useEffect(() => {
     if (!dayMatches.length) return;
     const now = new Date();
@@ -282,7 +295,7 @@ export default function TournamentTimelinePage() {
       )[0];
     const target = ongoing ?? next;
     if (target) {
-      const slotTime = target.date;
+      const slotTime = new Date(target.date).toISOString();
       setTimeout(() => {
         timeSlotRefs.current[slotTime]?.scrollIntoView({
           block: "center",
@@ -293,13 +306,6 @@ export default function TournamentTimelinePage() {
   }, [dayMatches]);
 
   const now = new Date();
-
-  const dayLabel = (day: string) => {
-    if (day === "J1") return "Sam 23/05";
-    if (day === "J2") return "Dim 24/05";
-    if (day === "J3") return "Lun 25/05";
-    return day;
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 pb-24">
@@ -331,10 +337,12 @@ export default function TournamentTimelinePage() {
 
           {/* Day tabs */}
           <div className="flex gap-2">
-            {days.map((day) => (
+            {days.map(({ code: day, libelle }) => (
               <button
                 key={day}
                 type="button"
+                data-testid={`timeline-onglet-${day}`}
+                aria-pressed={activeDay === day}
                 onClick={() => setActiveDay(day)}
                 className={`px-4 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
                   activeDay === day
@@ -342,33 +350,34 @@ export default function TournamentTimelinePage() {
                     : "bg-slate-800 text-slate-400 border-slate-700 hover:text-slate-200"
                 }`}
               >
-                {dayLabel(day)}
+                {libelle}
               </button>
             ))}
           </div>
+          {badges.length > 0 && badgesActifs && (
+            <div className="mt-2">
+              <BadgesTypePlanning badges={badges} actifs={badgesActifs} onChange={setBadgeFilter} />
+            </div>
+          )}
         </div>
       </div>
 
       {/* Timeline */}
       <div ref={containerRef} className="max-w-3xl mx-auto px-4 pt-6">
         {timeSlots.length === 0 && (
-          <div className="text-center text-slate-500 mt-16 text-sm">
-            Chargement du planning…
+          <div className="text-center text-slate-500 mt-16 text-sm" data-testid="timeline-vide">
+            {matchsEnChargement ? "Chargement du planning…" : "Aucun élément ce jour-là."}
           </div>
         )}
 
-        {timeSlots.map(([slotTime, slotMatches], slotIdx) => {
+        {timeSlots.map(({ debut: slotTime, phase, elements: slotElements }, slotIdx) => {
           const slotDate = new Date(slotTime);
           const isPast = slotDate < now;
           const isCurrentSlot =
             slotDate <= now &&
             (slotIdx === timeSlots.length - 1 ||
-              new Date(timeSlots[slotIdx + 1][0]) > now);
-          const timeLabel = slotDate.toLocaleTimeString("fr-FR", {
-            hour: "2-digit",
-            minute: "2-digit",
-            timeZone: "Europe/Paris",
-          });
+              new Date(timeSlots[slotIdx + 1].debut) > now);
+          const timeLabel = heureCreneau(slotTime);
 
           return (
             <div
@@ -405,22 +414,31 @@ export default function TournamentTimelinePage() {
                         : "bg-slate-700"
                   }`}
                 />
-                {slotMatches[0]?.phase && (
-                  <span className="text-xs text-slate-500">
-                    {slotMatches[0].phase}
+                {/* R4 : phase de la structure, affichée seulement à son changement. */}
+                {phase && (
+                  <span className="text-xs text-slate-400" data-testid="timeline-phase">
+                    {phase}
                   </span>
                 )}
               </div>
 
-              {/* Match cards */}
+              {/* Matchs puis créneaux d'activité du même horaire */}
               <div className="grid gap-2 sm:grid-cols-2">
-                {slotMatches.map((match) => (
-                  <MatchCard
-                    key={match.id}
-                    match={match}
-                    selectedTeamId={selectedTeam?.id}
-                  />
-                ))}
+                {slotElements.map((el) =>
+                  el.kind === "match" ? (
+                    <MatchCard
+                      key={el.id}
+                      match={el.match}
+                      selectedTeamId={selectedTeam?.id}
+                    />
+                  ) : (
+                    <CarteActivite
+                      key={el.id}
+                      creneau={el.creneau}
+                      couleur={couleurActivite(structure, el.creneau.activiteId)}
+                    />
+                  ),
+                )}
               </div>
             </div>
           );

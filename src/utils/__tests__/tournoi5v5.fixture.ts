@@ -199,7 +199,7 @@ export function matchsGraphe(options: { resolus?: boolean; finaleTerminee?: bool
   return [...poules, ...finales];
 }
 
-function ligne(rang: number, nom: string, points: number, partial: Partial<LigneClassementGroupe> = {}): LigneClassementGroupe {
+export function ligne(rang: number, nom: string, points: number, partial: Partial<LigneClassementGroupe> = {}): LigneClassementGroupe {
   return {
     rang,
     equipeId: rang,

@@ -28,7 +28,17 @@ import { useStructureTournoi } from "../hooks/useStructureTournoi";
 import { useClassementsGroupes } from "../hooks/useClassementsGroupes";
 import type { GroupeStructure } from "../api/tournoi";
 import { estGroupePoule, libelleNature, libellePlaces } from "../utils/tableau5v5";
+import { estEditionLegacy } from "../utils/structureTournoi";
 import BadgeNature from "../components/tournoi5v5/BadgeNature";
+import { formatCreneau } from "../utils/formatCreneau";
+import {
+  COULEUR_STATUT,
+  LIBELLE_STATUT,
+  estLibellePlaceholder,
+  libelleEquipe,
+  libelleGroupe,
+  libellePlaceholder,
+} from "../utils/libelles";
 
 const compIcon: Record<string, string> = {
   "5v5": icon5v5,
@@ -152,7 +162,11 @@ export default function MatchDetailPage() {
     () => (groupeGraphe ? (classementsGroupes ?? []).find((c) => c.groupeId === groupeGraphe.id) ?? null : null),
     [classementsGroupes, groupeGraphe],
   );
-  const isJ3FiveV5 = !groupeGraphe && competitionType === "5v5" && data?.jour === "J3";
+  // Héritage 2026 (spec ux-pages-et-liens-selon-formule R6) : « J3 = carrés finaux 5v5 »
+  // seulement pour une édition sans graphe de phases ; ailleurs, un match sans groupe
+  // garde son contexte de poule.
+  const legacy = estEditionLegacy(structure);
+  const isJ3FiveV5 = legacy && !groupeGraphe && competitionType === "5v5" && data?.jour === "J3";
   const classementKey = React.useMemo(
     () => (isJ3FiveV5 || groupeGraphe ? "" : (data?.pouleCode || data?.pouleName || "").trim()),
     [data, isJ3FiveV5, groupeGraphe],
@@ -166,7 +180,7 @@ export default function MatchDetailPage() {
     data: j3FinalSquares,
     isLoading: isJ3SquaresLoading,
     isError: isJ3SquaresError,
-  } = useJ3FinalSquares();
+  } = useJ3FinalSquares({ enabled: isJ3FiveV5 });
 
   const pouleKey = (data?.pouleName || data?.pouleCode || "").trim().toLowerCase();
   const pouleMatches = React.useMemo(() => {
@@ -258,27 +272,21 @@ export default function MatchDetailPage() {
         : "B"
       : null;
 
-  const statusLabels: Record<typeof data.status, string> = {
-    planned: "A venir",
-    ongoing: "En cours",
-    finished: "Terminé",
-    deleted: "Supprimé",
-  };
-  const statusColors: Record<typeof data.status, "success" | "muted" | "warning" | "default" | "info"> =
-    {
-      planned: "muted",
-      ongoing: "warning",
-      finished: "info",
-      deleted: "muted",
-    };
+  // R5 (spec ux-libelles-placeholders-groupes-statuts) : table de statuts unique.
+  const statusLabels = LIBELLE_STATUT;
+  const statusColors = COULEUR_STATUT;
   const competitionIcon = compIcon[competitionType] ?? icon5v5;
   const hasClassement = competitionType === "5v5" && !groupeGraphe;
   const placesGroupe = groupeGraphe ? libellePlaces(groupeGraphe) : null;
-  const teamALabel = resolveTeamLabel(data.teamA, data.date, data.jour);
-  const teamBLabel = resolveTeamLabel(data.teamB, data.date, data.jour);
+  const teamALabel = libelleEquipe(resolveTeamLabel(data.teamA, data.date, data.jour));
+  const teamBLabel = libelleEquipe(resolveTeamLabel(data.teamB, data.date, data.jour));
+  const teamAEnAttente = estLibellePlaceholder(data.teamA);
+  const teamBEnAttente = estLibellePlaceholder(data.teamB);
+  // R4 : libellé selon la nature du groupe (jamais « Poule Poule A »).
+  const nomGroupeGraphe = groupeGraphe ? libelleGroupe(groupeGraphe) : null;
   const contextLabel = isJ3FiveV5
     ? formatSquareLabel(currentJ3Square)
-    : (data.pouleName || data.pouleCode);
+    : (nomGroupeGraphe || data.pouleName || data.pouleCode);
   const breadcrumbs = [
     { label: "Accueil", path: "/" },
     { label: "Planning", path: "/planning" },
@@ -332,7 +340,7 @@ export default function MatchDetailPage() {
             <div
               className="absolute inset-y-0 left-0 w-1/3 opacity-15"
               style={{
-                backgroundImage: data.teamALogo ? `url(${data.teamALogo})` : undefined,
+                backgroundImage: data.teamALogo && !teamAEnAttente ? `url(${data.teamALogo})` : undefined,
                 backgroundSize: "cover",
                 backgroundPosition: "center",
                 maskImage: "linear-gradient(90deg, rgba(0,0,0,0.75), rgba(0,0,0,0))",
@@ -344,7 +352,7 @@ export default function MatchDetailPage() {
             <div
               className="absolute inset-y-0 right-0 w-1/3 opacity-15"
               style={{
-                backgroundImage: data.teamBLogo ? `url(${data.teamBLogo})` : undefined,
+                backgroundImage: data.teamBLogo && !teamBEnAttente ? `url(${data.teamBLogo})` : undefined,
                 backgroundSize: "cover",
                 backgroundPosition: "center",
                 maskImage: "linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.75))",
@@ -354,7 +362,7 @@ export default function MatchDetailPage() {
               }}
             />
           </div>
-          <div className="text-base">{new Date(data.date).toLocaleString()}</div>
+          <div className="text-base" data-testid="match-detail-date">{formatCreneau(data.date, structure, "entete")}</div>
           {contextLabel && (
             <div className="text-xs text-slate-400">
               {isJ3FiveV5 ? (() => {
@@ -415,34 +423,43 @@ export default function MatchDetailPage() {
         />
       )}
 
-      {relatedMatches.length > 0 && (
+      {relatedMatches.length > 0 && !(teamAEnAttente && teamBEnAttente) && (
         <Card data-testid="summary-section">
           <div className="space-y-4">
-            <div data-testid="summary-grid-teamA">
-              <MatchSummaryGrid
-                matches={allTeamMatches.filter(
-                  (m) =>
-                    normalizeTeamKey(m.teamA) === normalizeTeamKey(data.teamA) ||
-                    normalizeTeamKey(m.teamB) === normalizeTeamKey(data.teamA),
-                )}
-                currentMatchId={data.id}
-                focusTeam={data.teamA}
-                onSelect={(targetId) => navigate(`/matches/${targetId}`)}
-              />
-            </div>
+            {/* R6 (Arch D8) : une grille titrée par équipe connue, jour + heure sur chaque vignette. */}
+            {!teamAEnAttente && (
+              <div data-testid="summary-grid-teamA">
+                <MatchSummaryGrid
+                  matches={allTeamMatches.filter(
+                    (m) =>
+                      normalizeTeamKey(m.teamA) === normalizeTeamKey(data.teamA) ||
+                      normalizeTeamKey(m.teamB) === normalizeTeamKey(data.teamA),
+                  )}
+                  currentMatchId={data.id}
+                  focusTeam={data.teamA}
+                  titre={`Matchs de ${teamALabel}`}
+                  structure={structure}
+                  onSelect={(targetId) => navigate(`/matches/${targetId}`)}
+                />
+              </div>
+            )}
 
-            <div data-testid="summary-grid-teamB">
-              <MatchSummaryGrid
-                matches={allTeamMatches.filter(
-                  (m) =>
-                    normalizeTeamKey(m.teamA) === normalizeTeamKey(data.teamB) ||
-                    normalizeTeamKey(m.teamB) === normalizeTeamKey(data.teamB),
-                )}
-                currentMatchId={data.id}
-                focusTeam={data.teamB}
-                onSelect={(targetId) => navigate(`/matches/${targetId}`)}
-              />
-            </div>
+            {!teamBEnAttente && (
+              <div data-testid="summary-grid-teamB">
+                <MatchSummaryGrid
+                  matches={allTeamMatches.filter(
+                    (m) =>
+                      normalizeTeamKey(m.teamA) === normalizeTeamKey(data.teamB) ||
+                      normalizeTeamKey(m.teamB) === normalizeTeamKey(data.teamB),
+                  )}
+                  currentMatchId={data.id}
+                  focusTeam={data.teamB}
+                  titre={`Matchs de ${teamBLabel}`}
+                  structure={structure}
+                  onSelect={(targetId) => navigate(`/matches/${targetId}`)}
+                />
+              </div>
+            )}
           </div>
         </Card>
       )}
@@ -453,14 +470,18 @@ export default function MatchDetailPage() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-base font-semibold text-slate-100">
                 <img src={competitionIcon} alt={data.competitionType ?? "5v5"} className="h-6 w-6 rounded-md bg-slate-800 object-cover" />
-                <span>{groupePoule ? "Classement du groupe" : groupeGraphe.nom}</span>
+                <span>{groupePoule ? "Classement du groupe" : nomGroupeGraphe}</span>
               </div>
               <BadgeNature nature={groupeGraphe.nature} libelle={libelleNature(groupeGraphe.nature, groupeGraphe.formule)} />
             </div>
             <div className="text-sm text-slate-300">
               {groupePoule ? (
                 <PouleLabel
-                  label={groupeGraphe.code ? buildNamingTitle(groupeGraphe.code, groupeGraphe.nom, namingPartners) : groupeGraphe.nom}
+                  label={
+                    groupeGraphe.code
+                      ? buildNamingTitle(groupeGraphe.code, nomGroupeGraphe ?? groupeGraphe.nom, namingPartners)
+                      : (nomGroupeGraphe ?? groupeGraphe.nom)
+                  }
                   partner={groupeGraphe.code ? getNamingPartnerForCode(groupeGraphe.code, namingPartners) : null}
                 />
               ) : null}
@@ -484,12 +505,12 @@ export default function MatchDetailPage() {
                   { key: "pos", label: "Pos" },
                   {
                     key: "nom",
-                    label: "Equipe",
+                    label: "Équipe",
                     render: (_value, item) =>
                       item.enAttente ? (
                         <span className="flex items-center gap-2 text-slate-400 italic">
-                          <HexBadge name={item.nom} size={24} />
-                          {item.nom}
+                          <HexBadge name={item.nom} size={24} placeholder />
+                          {libellePlaceholder(item.nom)}
                         </span>
                       ) : (
                         <button
@@ -578,11 +599,11 @@ export default function MatchDetailPage() {
                 { key: "place", label: "Place" },
                 {
                   key: "teamName",
-                  label: "Equipe",
+                  label: "Équipe",
                   render: (_value, item) =>
                     item.isPlaceholder ? (
                       <span className="flex items-center gap-2 text-slate-400">
-                        <HexBadge name={item.teamName} size={24} />
+                        <HexBadge name={item.teamName} size={24} placeholder />
                         {item.teamName}
                       </span>
                     ) : (
@@ -606,7 +627,7 @@ export default function MatchDetailPage() {
                 { key: "rang", label: "Pos" },
                 {
                   key: "name",
-                  label: "Equipe",
+                  label: "Équipe",
                   render: (_value, item) => {
                     const target = (item as { id?: string }).id ?? item.name;
                     const nameShort =
@@ -650,7 +671,7 @@ export default function MatchDetailPage() {
                         return <PouleLabel label={label} partner={partner} />;
                       })()
                     : (() => {
-                        const base = relatedMatches[0]?.pouleName || relatedMatches[0]?.pouleCode || "";
+                        const base = nomGroupeGraphe || relatedMatches[0]?.pouleName || relatedMatches[0]?.pouleCode || "";
                         const code = relatedMatches[0]?.pouleCode;
                         const enriched = code ? buildNamingTitle(code, base, namingPartners) : base;
                         const partner = code ? getNamingPartnerForCode(code, namingPartners) : null;

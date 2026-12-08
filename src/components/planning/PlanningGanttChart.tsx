@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { SimulationResult, ViolationPlanning } from "../../api/planning";
 import { cleElement, violationsParCle } from "../../utils/violationsPlanning";
 import type { CibleAjustement } from "../../utils/ajustementPlanning";
+import { COULEUR_MATCH_HEX, PALETTE_ACTIVITES_HEX } from "../../utils/structureTournoi";
 
 type Props = {
   simulation: SimulationResult;
@@ -43,7 +44,8 @@ type Ligne = {
   barres: Barre[];
 };
 
-const COULEUR_MATCH = "#3b82f6";
+// Spec ux-planning-calendaire-et-timeline R2 : même teinte 5v5 que le site public.
+const COULEUR_MATCH = COULEUR_MATCH_HEX["5v5"];
 const COULEUR_SURFACAGE = "#64748b";
 const COULEUR_BLOQUANTE = "#ef4444";
 const COULEUR_AVERTISSEMENT = "#f59e0b";
@@ -58,16 +60,11 @@ function cleSurfacage(s: { jour: number; patinoire: number; debut: string }): st
   return `s:${s.jour}:${s.patinoire}:${new Date(s.debut).toISOString()}`;
 }
 // Catalogue d'Activités ouvert (plus de REPAS/CHALLENGE figés) : palette
-// cyclique par activiteId plutôt que deux couleurs fixes.
-const PALETTE_ACTIVITES = [
-  "#22c55e",
-  "#f97316",
-  "#a855f7",
-  "#eab308",
-  "#06b6d4",
-];
+// cyclique par activiteId plutôt que deux couleurs fixes. Palette commune au site
+// public (sans vert ni indigo, réservés aux matchs ; spec ux-planning-calendaire-et-timeline R2).
 function couleurActivite(activiteId: number): string {
-  return PALETTE_ACTIVITES[activiteId % PALETTE_ACTIVITES.length];
+  const n = PALETTE_ACTIVITES_HEX.length;
+  return PALETTE_ACTIVITES_HEX[((activiteId % n) + n) % n];
 }
 
 // Échelle par défaut quand le jour affiché n'a aucune barre ; sinon elle

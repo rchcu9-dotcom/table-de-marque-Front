@@ -106,7 +106,7 @@ export default function PlaceRow({
             : `Lien entrant #${place.lienEntrantId ?? '?'}`}
         </span>
         <span className="ml-2 text-xs text-slate-500">
-          ({place.origine === 'ALIAS' ? 'Equipe' : 'Issue dun match'})
+          ({place.origine === 'ALIAS' ? 'Équipe' : 'Issue dun match'})
         </span>
 
         {affectable && place.equipeNom && !onAffecterEquipe && (

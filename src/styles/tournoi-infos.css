@@ -197,6 +197,48 @@
   color: var(--nav-accent-green);
 }
 
+/* ---- Programme généré depuis la formule (spec ux-infos-coherence-avec-formule, D3) ---- */
+
+.programme-tournoi--document {
+  margin: 0 0 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--steel-200);
+  border-radius: 0.75rem;
+}
+
+.programme-tournoi--document .programme-tournoi-titre {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.programme-tournoi--document .programme-tournoi-jours {
+  margin: 0 0 0.6rem;
+  font-weight: 600;
+}
+
+.programme-tournoi--document .programme-tournoi-lignes {
+  margin: 0;
+}
+
+.programme-tournoi--document .programme-tournoi-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin: 0.2rem 0;
+}
+
+.programme-tournoi--document .programme-tournoi-ligne dt {
+  min-width: 9rem;
+  color: var(--steel);
+  font-size: 0.85rem;
+}
+
+.programme-tournoi--document .programme-tournoi-ligne dd {
+  margin: 0;
+  color: var(--ice-dim);
+}
+
 /* Pied de document : impression seulement. */
 .tournoi-infos-print-footer {
   display: none;
@@ -242,6 +284,18 @@
     position: static !important;
     height: auto !important;
     overflow: visible !important;
+  }
+
+  /* Programme : bloc compact, jamais coupé. */
+  .programme-tournoi--document {
+    margin: 0 0 4mm;
+    padding: 0;
+    border: none;
+    break-inside: avoid;
+  }
+
+  .programme-tournoi--document .programme-tournoi-ligne {
+    display: block !important;
   }
 
   .tournoi-infos {

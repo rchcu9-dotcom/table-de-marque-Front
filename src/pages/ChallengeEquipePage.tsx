@@ -6,6 +6,7 @@ import { useChallengeGardienJ3 } from "../hooks/useChallengeGardienJ3";
 import { useTeams } from "../hooks/useTeams";
 import type { ChallengeAttempt as Attempt, ChallengeNonSaisi, GardienJ3Player } from "../api/challenge";
 import challengeIcon from "../assets/icons/nav/challenge.png";
+import IconeAtelier from "../components/challenge/IconeAtelier";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { ACCUEIL_CRUMB, CHALLENGE_CRUMB } from "../components/navigation/breadcrumbItems";
 import { preparerRecherche } from "../utils/recherche";
@@ -53,7 +54,7 @@ export default function ChallengeEquipePage() {
 
   const teamLabel = React.useMemo(() => {
     const shortName = team?.nameShort || team?.shortName;
-    return shortName || team?.name || data?.equipeName || teamId || "Equipe";
+    return shortName || team?.name || data?.equipeName || teamId || "Équipe";
   }, [team, data?.equipeName, teamId]);
   const challengeStatus = React.useMemo(() => {
     const entries = challengeJ1Momentum ?? [];
@@ -210,28 +211,13 @@ export default function ChallengeEquipePage() {
         {!opts?.hideTitle && (
           <h2 className="text-sm font-semibold mb-2 text-white flex items-center gap-2">
             {isVitesse ? (
-              <img
-                src="https://drive.google.com/thumbnail?id=1rg6fHxVUWLBB5N5B27lTDW8gp0Pl9bxj&sz=w64"
-                alt="Vitesse"
-                className="h-5 w-5 object-contain"
-                loading="lazy"
-              />
+              <IconeAtelier atelier="vitesse" />
             ) : null}
             {isTir ? (
-              <img
-                src="https://drive.google.com/thumbnail?id=1Q5PEpy7rvatLWo9thWj9TFuyjJqEFqRx&sz=w64"
-                alt="Adresse au tir"
-                className="h-5 w-5 object-contain"
-                loading="lazy"
-              />
+              <IconeAtelier atelier="tir" />
             ) : null}
             {isGlisse ? (
-              <img
-                src="https://drive.google.com/thumbnail?id=188Qsqx1zJv0WdYqJzrVCCIN-ufK6MkQe&sz=w64"
-                alt="Agilite"
-                className="h-5 w-5 object-contain"
-                loading="lazy"
-              />
+              <IconeAtelier atelier="agilite" />
             ) : null}
             <span>{title}</span>
           </h2>
@@ -263,7 +249,7 @@ export default function ChallengeEquipePage() {
                           {a.equipeLogoUrl || equipe?.logoUrl ? (
                             <img
                               src={(a.equipeLogoUrl as string) || (equipe?.logoUrl as string)}
-                              alt={a.equipeName || equipe?.name || "Equipe"}
+                              alt={a.equipeName || equipe?.name || "Équipe"}
                               className="h-6 w-6 rounded-full object-cover"
                             />
                           ) : null}
@@ -348,7 +334,7 @@ export default function ChallengeEquipePage() {
   if (!teamId) {
     return (
       <div className="p-6 text-slate-100 space-y-4">
-        <p>Equipe introuvable.</p>
+        <p>Équipe introuvable.</p>
         <button className="text-sky-400 underline" onClick={() => navigate(-1)} type="button">
           Retour
         </button>
@@ -359,7 +345,7 @@ export default function ChallengeEquipePage() {
   if (isError) {
     return (
       <div className="p-6 text-slate-100 space-y-4">
-        <p>Equipe introuvable.</p>
+        <p>Équipe introuvable.</p>
         <button className="text-sky-400 underline" onClick={() => navigate(-1)} type="button">
           Retour
         </button>
@@ -406,7 +392,7 @@ export default function ChallengeEquipePage() {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Recherche joueur/equipe"
+                placeholder="Recherche joueur/équipe"
                 className="rounded-md border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100 w-full"
               />
               <div className="flex items-center gap-2 text-xs font-semibold flex-wrap">
@@ -551,11 +537,7 @@ export default function ChallengeEquipePage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs text-slate-200">
                           <div className="flex items-center gap-2">
-                            <img
-                              src="https://drive.google.com/thumbnail?id=1rg6fHxVUWLBB5N5B27lTDW8gp0Pl9bxj&sz=w64"
-                              alt="Vitesse"
-                              className="h-5 w-5 object-contain"
-                            />
+                            <IconeAtelier atelier="vitesse" />
                             <span className="text-sm font-semibold text-white">Atelier Vitesse</span>
                           </div>
                         </div>
@@ -566,11 +548,7 @@ export default function ChallengeEquipePage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs text-slate-200">
                           <div className="flex items-center gap-2">
-                            <img
-                              src="https://drive.google.com/thumbnail?id=1Q5PEpy7rvatLWo9thWj9TFuyjJqEFqRx&sz=w64"
-                              alt="Tir"
-                              className="h-5 w-5 object-contain"
-                            />
+                            <IconeAtelier atelier="tir" />
                             <span className="text-sm font-semibold text-white">Atelier Tir</span>
                           </div>
                         </div>
@@ -581,11 +559,7 @@ export default function ChallengeEquipePage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs text-slate-200">
                           <div className="flex items-center gap-2">
-                            <img
-                              src="https://drive.google.com/thumbnail?id=188Qsqx1zJv0WdYqJzrVCCIN-ufK6MkQe&sz=w64"
-                              alt="Agilite"
-                              className="h-5 w-5 object-contain"
-                            />
+                            <IconeAtelier atelier="agilite" />
                             <span className="text-sm font-semibold text-white">Atelier Agilite</span>
                           </div>
                         </div>
@@ -638,7 +612,7 @@ function GardienJ3PlayerList({
         return (
           <li key={p.id} className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
-              {logo ? <img src={logo} alt={p.teamName ?? "Equipe"} className="h-6 w-6 rounded-full object-cover" /> : null}
+              {logo ? <img src={logo} alt={p.teamName ?? "Équipe"} className="h-6 w-6 rounded-full object-cover" /> : null}
               <div className="min-w-0">
                 <p className={`text-sm font-semibold truncate ${isWinner ? "text-amber-200" : "text-slate-100"}`}>{p.name}</p>
                 {p.teamName && <p className="text-xs text-slate-400 truncate">{p.teamName}</p>}
@@ -689,7 +663,7 @@ function GardienTotalTableEquipe({
                   <td className="py-1 pr-3 font-semibold text-slate-100">
                     <span className="inline-flex items-center gap-2">
                       {a.equipeLogoUrl || equipe?.logoUrl ? (
-                        <img src={(a.equipeLogoUrl as string) || (equipe?.logoUrl as string)} alt={a.equipeName || "Equipe"} className="h-6 w-6 rounded-full object-cover" />
+                        <img src={(a.equipeLogoUrl as string) || (equipe?.logoUrl as string)} alt={a.equipeName || "Équipe"} className="h-6 w-6 rounded-full object-cover" />
                       ) : null}
                       <span>{a.joueurName}</span>
                     </span>

@@ -103,7 +103,15 @@ export type StructureTournoi = {
   competitions: CompetitionStructure[];
   activites: ActiviteStructure[];
   phases: PhaseStructure[];
+  /**
+   * Matchs joués par équipe, du parcours le plus court au plus long (spec
+   * ux-infos-coherence-avec-formule, Arch D1). null : legacy, planning non publié
+   * ou ronde suisse non générée. Optionnel : tolère un back d'avant la feature.
+   */
+  matchsParEquipe?: MatchsParEquipe | null;
 };
+
+export type MatchsParEquipe = { min: number; max: number };
 
 export type CreneauActivitePublic = {
   id: number;
@@ -118,6 +126,11 @@ export type CreneauActivitePublic = {
   equipeId: number | null;
   /** Nom de l'équipe ou libellé placeholder (« 1er Poule A »). */
   equipeNom: string;
+  /**
+   * Vrai quand un match aux équipes encore inconnues chevauche le créneau de
+   * cette équipe (spec planning-repas-j2-conflits-phases-finales, R2).
+   */
+  horaireIncertain?: boolean;
 };
 
 const API_BASE_URL = getApiBaseUrl();

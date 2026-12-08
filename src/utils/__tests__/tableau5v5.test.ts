@@ -128,29 +128,29 @@ describe("estGroupePoule", () => {
   });
 });
 
-describe("construireSections (A8, CA1)", () => {
+describe("construireSections (A3 ergonomie R3, CA1)", () => {
   const sections = construireSections(structureGraphe(), matchsGraphe());
 
-  it("une section par phase ayant des matchs, phase la plus avancée en premier", () => {
-    expect(sections.map((s) => s.phaseId)).toEqual([PHASE_FINALES, PHASE_POULES]);
-    expect(sections.map((s) => s.nom)).toEqual(["Tableau final", "Phase de poules"]);
+  it("une section par phase ayant des matchs, dans l'ordre phase.ordre croissant (R3)", () => {
+    expect(sections.map((s) => s.phaseId)).toEqual([PHASE_POULES, PHASE_FINALES]);
+    expect(sections.map((s) => s.nom)).toEqual(["Phase de poules", "Tableau final"]);
   });
 
   it("titre = nom de phase + libellés des jours de ses matchs", () => {
-    expect(sections[0].titre).toBe("Tableau final — Dimanche");
-    expect(sections[1].titre).toBe("Phase de poules — Samedi");
-    expect(sections[1].jours).toEqual(["J1"]);
+    expect(sections[1].titre).toBe("Tableau final — Dimanche");
+    expect(sections[0].titre).toBe("Phase de poules — Samedi");
+    expect(sections[0].jours).toEqual(["J1"]);
   });
 
   it("4 cartes « Poule » dans l'ordre des groupes", () => {
-    const poules = sections[1].groupes;
+    const poules = sections[0].groupes;
     expect(poules.map((c) => c.groupe.nom)).toEqual(["Groupe 1", "Groupe 2", "Groupe 3", "Groupe 4"]);
     expect(poules.every((c) => c.badge === "Poule")).toBe(true);
     expect(poules.every((c) => c.libellePlaces === null)).toBe(true);
   });
 
   it("tableau final ordonné par nature : demis, match de classement, petite finale, finale", () => {
-    const cartes = sections[0].groupes;
+    const cartes = sections[1].groupes;
     expect(cartes.map((c) => c.groupe.id)).toEqual([G.DEMI_1, G.DEMI_2, G.MATCH_5, G.PETITE_FINALE, G.FINALE]);
     expect(cartes.map((c) => c.badge)).toEqual(["Demi-finale", "Demi-finale", "Match de classement", "Petite finale", "Finale"]);
     expect(cartes.find((c) => c.groupe.id === G.FINALE)!.libellePlaces).toBe("Match pour la 1re place");
@@ -233,19 +233,19 @@ describe("groupeContientEquipe / filtrerSections (A10, CA8)", () => {
   const classements = classementsGraphe();
 
   it("équipe dans les matchs (nom normalisé)", () => {
-    const carte = sections[1].groupes[0];
+    const carte = sections[0].groupes[0];
     expect(groupeContientEquipe(carte, "  rennes ", undefined)).toBe(true);
     expect(groupeContientEquipe(carte, "Paris", undefined)).toBe(false);
   });
 
   it("équipe présente seulement dans le classement du groupe", () => {
-    const carte = { ...sections[1].groupes[0], matchs: [] };
+    const carte = { ...sections[0].groupes[0], matchs: [] };
     expect(groupeContientEquipe(carte, "Brest", classements[0])).toBe(true);
     expect(groupeContientEquipe(carte, "Brest", undefined)).toBe(false);
   });
 
   it("équipe vide : tout passe", () => {
-    expect(groupeContientEquipe(sections[1].groupes[0], "  ", undefined)).toBe(true);
+    expect(groupeContientEquipe(sections[0].groupes[0], "  ", undefined)).toBe(true);
   });
 
   it("équipe suivie : seules ses cartes restent, sections vides retirées (demis non résolus masqués)", () => {
@@ -257,8 +257,8 @@ describe("groupeContientEquipe / filtrerSections (A10, CA8)", () => {
   it("équipe suivie après résolution : sa demi apparaît", () => {
     const resolues = construireSections(structureGraphe(), matchsGraphe({ resolus: true }));
     const f = filtrerSections(resolues, { phaseId: null, equipe: "Rennes", classements });
-    expect(f.map((s) => s.phaseId)).toEqual([PHASE_FINALES, PHASE_POULES]);
-    expect(f[0].groupes.map((c) => c.groupe.id)).toEqual([G.DEMI_1]);
+    expect(f.map((s) => s.phaseId)).toEqual([PHASE_POULES, PHASE_FINALES]);
+    expect(f[1].groupes.map((c) => c.groupe.id)).toEqual([G.DEMI_1]);
   });
 
   it("filtre de phase : seule la phase choisie ; null = toutes (CA6)", () => {

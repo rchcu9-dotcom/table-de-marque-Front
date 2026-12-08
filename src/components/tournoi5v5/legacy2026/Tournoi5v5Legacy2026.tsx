@@ -19,8 +19,7 @@ import SponsorFooter from "../../../components/sponsors/SponsorFooter";
 import NamingBadge from "../../../components/sponsors/NamingBadge";
 import { buildNamingTitle, getNamingPartnerForCode } from "../../../utils/namingPartners";
 import { useStructureTournoi } from "../../../hooks/useStructureTournoi";
-import { aCompetition, joursCompetition, libelleJour } from "../../../utils/structureTournoi";
-import CompetitionAbsente from "../../tournoi/CompetitionAbsente";
+import { joursCompetition, libelleJour } from "../../../utils/structureTournoi";
 import { Logo, SmallMatchCard } from "../PetiteCarteMatch";
 
 const byDateAsc = (a: Match, b: Match) => new Date(a.date).getTime() - new Date(b.date).getTime();
@@ -313,10 +312,7 @@ export default function Tournoi5v5Legacy2026() {
     }
   };
 
-  // Spec §2.5 : accès direct par URL sans 5v5 dans l'édition → état vide explicite.
-  if (structure && !aCompetition(structure, "5v5")) {
-    return <CompetitionAbsente type="5v5" iconUrl={fiveV5Icon} />;
-  }
+  // Édition sans 5v5 : garde `SiCompetition` du routeur (spec ux-pages-et-liens-selon-formule R1).
 
   return (
     <div className="fixed inset-0 overflow-hidden">

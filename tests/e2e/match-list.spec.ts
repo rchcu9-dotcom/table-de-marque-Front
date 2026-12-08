@@ -86,8 +86,10 @@ test.describe("Match list", () => {
     expect(classes[1]).toMatch(/live-pulse-card/);
     expect(classes[2]).toMatch(/border-slate-600/); // planned
 
-    const selects = page.locator("select");
-    await expect(selects.nth(0)).toContainText(/Les equipes/i);
-    await expect(selects.nth(1)).toContainText(/Les poules/i);
+    // Spec ux-liste-matchs-mobile : ordre jour, phase/groupe, équipe. Les jours viennent de la
+    // structure du tournoi et les phases des poules des matchs : seul le filtre équipe est garanti ici.
+    await expect(page.getByTestId("filtres-matchs")).toBeVisible();
+    await expect(page.getByTestId("filtre-equipe")).toContainText(/Les équipes/i);
+    await expect(page.getByTestId("recherche-matchs").getByRole("searchbox")).toBeVisible();
   });
 });

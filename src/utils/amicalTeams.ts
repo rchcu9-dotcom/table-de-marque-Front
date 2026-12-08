@@ -1,3 +1,5 @@
+import { libellePlaceholder } from "./libelles";
+
 type AmicalSlot = {
   jour: string;
   amical: string;
@@ -37,7 +39,8 @@ export function resolveTeamLabel(
   matchDate: string,
   jour?: string | null,
 ): string {
-  if (!name || !name.startsWith("Amical")) return name ?? "";
+  // Spec ux-libelles-placeholders-groupes-statuts (R1) : « 1er Groupe Poule A » → « 1er Poule A ».
+  if (!name || !name.startsWith("Amical")) return libellePlaceholder(name ?? "");
   if (!matchDate) return name;
   const parisHour = getParisHour(matchDate);
   if (!Number.isFinite(parisHour)) return name;

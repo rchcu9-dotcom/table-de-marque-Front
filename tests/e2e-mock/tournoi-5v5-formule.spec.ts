@@ -47,11 +47,12 @@ function avecMock(options: Partial<NonNullable<Options>["tournoi5v5"]> & { tourn
 
 const sections = (page: Page) => page.locator('[data-testid^="phase-"]').filter({ has: page.getByRole("heading", { level: 2 }) });
 const titresSections = (page: Page) => sections(page).locator("h2").allTextContents();
-const badgesPhases = (page: Page) => page.getByTestId("badges-phases").getByRole("button");
 const badgesJours = (page: Page) => page.getByTestId("badges-jours").getByRole("button");
 
-async function toutes(page: Page) {
-  await page.getByTestId("badges-phases").getByRole("button", { name: "Toutes" }).click();
+async function jourClic(page: Page, libelle: string) {
+  const bouton = page.getByTestId("badges-jours").getByRole("button", { name: libelle });
+  await bouton.click();
+  await expect(bouton).toHaveAttribute("aria-pressed", "true");
 }
 
 test.describe("Tournoi 5v5 piloté par la formule — 4 poules → demis → finales (CA1, 5, 6, 7)", () => {
@@ -60,10 +61,10 @@ test.describe("Tournoi 5v5 piloté par la formule — 4 poules → demis → fin
   test("CA1 : une section par phase (noms admin), 4 poules avec classement, demis, finale, petite finale, match de classement", async ({ page }) => {
     await page.goto(URL_PAGE);
     await expect(page.getByTestId("tournoi-5v5-graphe")).toBeVisible();
-    await toutes(page);
-
-    await expect(sections(page)).toHaveCount(2);
-    expect(await titresSections(page)).toEqual(["Tableau final — Dimanche", "Phase de poules — Samedi"]);
+    // Spec ux-page-tournoi-5v5-ergonomie R2 : le jour filtre ; poules le samedi, tableau final le dimanche.
+    await jourClic(page, "Samedi");
+    await expect(sections(page)).toHaveCount(1);
+    expect(await titresSections(page)).toEqual(["Phase de poules — Samedi"]);
 
     const poules = page.getByTestId(`phase-${PHASE_POULES}`);
     await expect(poules.getByTestId("badge-nature")).toHaveText(["Poule", "Poule", "Poule", "Poule"]);
@@ -71,6 +72,8 @@ test.describe("Tournoi 5v5 piloté par la formule — 4 poules → demis → fin
     await expect(classement1).toBeVisible();
     await expect(classement1).toContainText("Rennes");
 
+    await jourClic(page, "Dimanche");
+    expect(await titresSections(page)).toEqual(["Tableau final — Dimanche"]);
     const finales = page.getByTestId(`phase-${PHASE_FINALES}`);
     await expect(finales.getByTestId("badge-nature")).toHaveText([
       "Demi-finale",
@@ -85,27 +88,20 @@ test.describe("Tournoi 5v5 piloté par la formule — 4 poules → demis → fin
     await expect(page.getByTestId(`groupe-${G.FINALE}`)).toContainText("Grande finale");
   });
 
-  test("CA6 : badges de phase = « Toutes » + noms de l'admin ; filtre, puis « Toutes » réaffiche tout", async ({ page }) => {
+  test("CA6 + ergonomie A2 : jour initial = jour du prochain match (demi) ; une seule phase ce jour-là → pas de badges de phase", async ({ page }) => {
     await page.goto(URL_PAGE);
-    await expect(badgesPhases(page)).toHaveText(["Toutes", "Phase de poules", "Tableau final"]);
-    // Sélection initiale : phase du prochain match (demi-finale).
-    await expect(page.getByTestId("badges-phases").getByRole("button", { name: "Tableau final" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("badges-jours").getByRole("button", { name: "Dimanche" })).toHaveAttribute("aria-pressed", "true");
     await expect(sections(page)).toHaveCount(1);
-
-    await page.getByTestId("badges-phases").getByRole("button", { name: "Phase de poules" }).click();
-    await expect(sections(page)).toHaveCount(1);
-    expect(await titresSections(page)).toEqual(["Phase de poules — Samedi"]);
-
-    await toutes(page);
-    await expect(sections(page)).toHaveCount(2);
+    expect(await titresSections(page)).toEqual(["Tableau final — Dimanche"]);
+    await expect(page.getByTestId("badges-phases")).toHaveCount(0);
   });
 
-  test("CA5 : édition à 2 jours → 2 badges de jour libellés par l'édition ; un clic remet « Toutes »", async ({ page }) => {
+  test("CA5 : édition à 2 jours → 2 badges de jour libellés par l'édition ; un clic filtre sur ce jour", async ({ page }) => {
     await page.goto(URL_PAGE);
     await expect(badgesJours(page)).toHaveText(["Samedi", "Dimanche"]);
-    await page.getByTestId("badges-jours").getByRole("button", { name: "Samedi" }).click();
-    await expect(page.getByTestId("badges-phases").getByRole("button", { name: "Toutes" })).toHaveAttribute("aria-pressed", "true");
-    await expect(sections(page)).toHaveCount(2);
+    await jourClic(page, "Samedi");
+    await expect(page.getByTestId("badges-jours").getByRole("button", { name: "Samedi" })).toHaveAttribute("aria-pressed", "true");
+    await expect(sections(page)).toHaveCount(1);
     await expect(page.getByTestId(`phase-${PHASE_POULES}`)).toBeInViewport();
   });
 
@@ -135,7 +131,7 @@ test.describe("Tournoi 5v5 piloté par la formule — résultats validés (CA7)"
   test("après validation, les équipes réelles remplacent les libellés et le vainqueur de la finale est mis en avant", async ({ page }) => {
     await page.goto(URL_PAGE);
     await expect(page.getByTestId("tournoi-5v5-graphe")).toBeVisible();
-    await toutes(page);
+    await jourClic(page, "Dimanche");
     const demi = page.getByTestId(`groupe-${G.DEMI_1}`);
     await expect(demi).toContainText("Rennes");
     await expect(demi).not.toContainText("1er Groupe 1");
@@ -207,19 +203,26 @@ test.describe("Tournoi 5v5 piloté par la formule — élimination directe à 8 
   test("CA3 : « Quart de finale » ×4, « Demi-finale » ×2, « Finale » ; aucun tableau de classement", async ({ page }) => {
     await page.goto(URL_PAGE);
     await expect(page.getByTestId("tournoi-5v5-graphe")).toBeVisible();
-    await toutes(page);
-    await expect(sections(page)).toHaveCount(3);
-    expect(await titresSections(page)).toEqual(["Finale — Mardi", "Demis — Lundi", "Quarts — Samedi · Dimanche"]);
-    await expect(page.getByTestId("phase-1").getByTestId("badge-nature")).toHaveText(Array(4).fill("Quart de finale"));
+    // Spec ux-page-tournoi-5v5-ergonomie R2 : une phase par jour, titre du jour choisi (+ « suite »).
+    await jourClic(page, "Samedi");
+    expect(await titresSections(page)).toEqual(["Quarts — Samedi · suite dimanche"]);
+    await expect(page.getByTestId("phase-1").getByTestId("badge-nature")).toHaveText(Array(2).fill("Quart de finale"));
+    await jourClic(page, "Dimanche");
+    expect(await titresSections(page)).toEqual(["Quarts — Dimanche"]);
+    await expect(page.getByTestId("phase-1").getByTestId("badge-nature")).toHaveText(Array(2).fill("Quart de finale"));
+    await jourClic(page, "Lundi");
+    expect(await titresSections(page)).toEqual(["Demis — Lundi"]);
     await expect(page.getByTestId("phase-2").getByTestId("badge-nature")).toHaveText(["Demi-finale", "Demi-finale"]);
+    await jourClic(page, "Mardi");
+    expect(await titresSections(page)).toEqual(["Finale — Mardi"]);
     await expect(page.getByTestId("phase-3").getByTestId("badge-nature")).toHaveText(["Finale"]);
     await expect(page.locator('[data-testid^="groupe-classement-"]')).toHaveCount(0);
   });
 
-  test("CA5 : édition à 4 jours → 4 badges de jour", async ({ page }) => {
+  test("CA5 : édition à 4 jours → 4 badges de jour ; une phase par jour → pas de badges de phase", async ({ page }) => {
     await page.goto(URL_PAGE);
     await expect(badgesJours(page)).toHaveText(["Samedi", "Dimanche", "Lundi", "Mardi"]);
-    await expect(badgesPhases(page)).toHaveText(["Toutes", "Quarts", "Demis", "Finale"]);
+    await expect(page.getByTestId("badges-phases")).toHaveCount(0);
   });
 });
 

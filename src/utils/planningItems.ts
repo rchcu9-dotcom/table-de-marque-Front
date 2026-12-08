@@ -30,6 +30,12 @@ export type ElementPlanningActivite = {
 export type ElementPlanning = ElementPlanningMatch | ElementPlanningActivite;
 
 /**
+ * Mention d'un créneau d'activité dont l'horaire dépend encore du classement
+ * (spec planning-repas-j2-conflits-phases-finales, R2).
+ */
+export const MENTION_HORAIRE_INCERTAIN = "Horaire susceptible de changer selon le classement";
+
+/**
  * D7 : les pseudo-matchs « challenge » de GET /matches sont ignorés, le
  * challenge est une activité comme les autres. Tri par début, puis id.
  */

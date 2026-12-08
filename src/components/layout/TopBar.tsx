@@ -1,52 +1,26 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
 import Tabs from "../navigation/Tabs";
-import { menuConfig } from "../navigation/tabsConfig";
-import type { TabItem } from "../navigation/tabsConfig";
 import { useSelectedTeam } from "../../providers/SelectedTeamProvider";
 import { useEquipesTournoi } from "../../hooks/useEquipesTournoi";
 import { useInscriptionSession } from "../../hooks/useInscriptionSession";
-import { getTournamentTabItems } from "../../utils/inscriptionMenus";
-import { useStructureTournoi } from "../../hooks/useStructureTournoi";
+import { NOM_TOURNOI_PAR_DEFAUT, titreCourt } from "../../utils/navigation";
 import AuthButton from "./AuthButton";
 
-type Props = {
-  children?: React.ReactNode;
-};
-
-export default function TopBar({ children }: Props) {
-  const [open, setOpen] = React.useState(false);
+/**
+ * En-tête (spec ux-nav-onglets-debordement-vers-plus) : titre, onglets « priority+ » (≥ md),
+ * suivre une équipe, compte. « Plus » vit désormais dans les onglets (haut ≥ md, bas < md) ;
+ * la TopBar n'accepte plus de contenu injecté (R5).
+ */
+export default function TopBar() {
   const [selectorOpen, setSelectorOpen] = React.useState(false);
-  const [menuPos, setMenuPos] = React.useState<{ top: number; left: number }>({ top: 64, left: 12 });
   const [selectorPos, setSelectorPos] = React.useState<{ top: number; right: number }>({ top: 64, right: 12 });
-  const navigate = useNavigate();
-  const menuBtnRefMobile = React.useRef<HTMLButtonElement | null>(null);
-  const menuBtnRefDesktop = React.useRef<HTMLButtonElement | null>(null);
   const selectorBtnRef = React.useRef<HTMLElement | null>(null);
   const { selectedTeam, setSelectedTeam, toggleMuted } = useSelectedTeam();
   const { data: equipesTournoi } = useEquipesTournoi();
-  const { role, etape, edition, planningPublie } = useInscriptionSession();
-  const nomTournoi = edition?.nom ?? "Tournoi RCHC U11 2026";
-  // Le hamburger ne porte que menuConfig : les items d'inscription (Inscription, Admin, Table)
-  // et tabsConfig sont déjà dans la barre visible (Tabs), pas de doublon.
-  const { data: structure } = useStructureTournoi();
-  const allMenuItems = getTournamentTabItems(
-    menuConfig,
-    role,
-    etape,
-    edition?.affichagePlanningPublic === true,
-    structure ?? null,
-  );
-  const hasMenuItems = allMenuItems.length > 0;
-
-  const updateMenuPos = React.useCallback((ref: React.RefObject<HTMLButtonElement | null>) => {
-    const rect = ref.current?.getBoundingClientRect();
-    if (!rect) return;
-    setMenuPos({
-      top: rect.bottom + 4,
-      left: rect.left,
-    });
-  }, []);
+  const { edition, planningPublie } = useInscriptionSession();
+  const nomTournoi = edition?.nom ?? NOM_TOURNOI_PAR_DEFAUT;
+  // R7 : sous 480 px, nom sans « Tournoi » (Arch D8).
+  const nomCourt = titreCourt(edition?.nom, edition?.annee);
 
   const updateSelectorPos = React.useCallback(() => {
     const rect = selectorBtnRef.current?.getBoundingClientRect();
@@ -86,59 +60,24 @@ export default function TopBar({ children }: Props) {
 
   return (
     <header className="h-14 md:h-16 border-b border-slate-800 flex items-center px-3 md:px-4 bg-slate-950/80 backdrop-blur relative">
-      <div className="flex items-center justify-between w-full gap-4 max-w-6xl mx-auto">
-        <div className="flex items-center gap-3 min-w-0">
-          {hasMenuItems ? (
-            <button
-              type="button"
-              aria-label="Ouvrir le menu"
-              className="md:hidden rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-slate-100 hover:bg-slate-800 flex items-center gap-2"
-              onClick={() => {
-                setOpen((v) => !v);
-                updateMenuPos(menuBtnRefMobile);
-              }}
-              ref={menuBtnRefMobile}
-            >
-              <span className="flex flex-col gap-1">
-                <span className="block w-5 h-0.5 bg-slate-100" />
-                <span className="block w-5 h-0.5 bg-slate-100" />
-                <span className="block w-5 h-0.5 bg-slate-100" />
-              </span>
-              <span className="text-xs font-semibold">Plus</span>
-            </button>
-          ) : null}
-          <div className="text-sm md:text-base font-semibold text-white truncate">
-            {nomTournoi}
+      <div className="flex items-center justify-between w-full gap-2 min-[480px]:gap-4 max-w-6xl mx-auto">
+        {/* R6 (spec ux-etats-vides-et-microcopie) : seul le titre se tronque, l'en-tête tient sur une ligne.
+            ≥ md (Arch D8) : le titre cède la largeur restante aux onglets, dont le conteneur
+            `flex-1 min-w-0` a une largeur indépendante de son contenu (pas de boucle mesure ↔ mise en page). */}
+        <div className="flex items-center min-w-0 flex-1 md:flex-none md:max-w-[16rem] lg:max-w-xs">
+          <div
+            className="min-w-0 text-sm md:text-base font-semibold text-white truncate"
+            data-testid="topbar-titre"
+            title={nomTournoi}
+          >
+            <span className="min-[480px]:hidden" data-testid="topbar-titre-court">{nomCourt}</span>
+            <span className="max-[479px]:hidden">{nomTournoi}</span>
           </div>
         </div>
-        <div className="flex items-center gap-3 min-w-0">
-          {children ?? null}
-          {/* min-w-0 + défilement interne : entre 768 et ~1100 px, les onglets
-              élargissaient la page (débordement horizontal sur toutes les pages). */}
-          <div className="hidden md:flex min-w-0 overflow-x-auto">
-            <Tabs variant="top" />
-          </div>
-          {hasMenuItems ? (
-            <button
-              type="button"
-              aria-label="Ouvrir le menu"
-              className="hidden md:flex shrink-0 rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-slate-100 hover:bg-slate-800 items-center gap-2"
-              onClick={() => {
-                setOpen((v) => !v);
-                updateMenuPos(menuBtnRefDesktop);
-              }}
-              ref={menuBtnRefDesktop}
-            >
-              <span className="flex flex-col gap-1">
-                <span className="block w-5 h-0.5 bg-slate-100" />
-                <span className="block w-5 h-0.5 bg-slate-100" />
-                <span className="block w-5 h-0.5 bg-slate-100" />
-              </span>
-              <span className="text-xs font-semibold">Plus</span>
-            </button>
-          ) : null}
+        <Tabs variant="top" />
+        <div className="flex items-center gap-2 min-[480px]:gap-3 min-w-0 shrink-0">
           {planningPublie ? (
-            <div className="flex items-center gap-2" ref={(node) => { selectorBtnRef.current = node; }}>
+            <div className="flex items-center gap-2 shrink-0" ref={(node) => { selectorBtnRef.current = node; }}>
               {selectedTeam ? (
                 <button
                   type="button"
@@ -173,10 +112,15 @@ export default function TopBar({ children }: Props) {
                     setSelectorOpen((v) => !v);
                     updateSelectorPos();
                   }}
-                  className="text-xs text-slate-300 hover:text-white px-2 py-1 rounded hover:bg-slate-800/70 transition"
+                  aria-label="Suivre une équipe"
+                  data-testid="topbar-suivre-equipe"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-300 hover:text-white px-2 py-1 rounded hover:bg-slate-800/70 transition max-[479px]:h-10 max-[479px]:w-10 max-[479px]:justify-center max-[479px]:rounded-full max-[479px]:border max-[479px]:border-slate-700"
                   title="Suivre une équipe"
                 >
-                  Suivre une équipe
+                  <svg className="h-4 w-4 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95L12 2.5z" />
+                  </svg>
+                  <span className="max-[479px]:sr-only">Suivre une équipe</span>
                 </button>
               )}
             </div>
@@ -184,17 +128,6 @@ export default function TopBar({ children }: Props) {
           <AuthButton />
         </div>
       </div>
-      {open && hasMenuItems ? (
-        <MobileMenu
-          top={menuPos.top}
-          left={menuPos.left}
-          items={allMenuItems}
-          onSelect={(path) => {
-            setOpen(false);
-            navigate(path);
-          }}
-        />
-      ) : null}
       {planningPublie && selectorOpen ? (
         <TeamSelectorDropdown
           top={selectorPos.top}
@@ -205,56 +138,6 @@ export default function TopBar({ children }: Props) {
         />
       ) : null}
     </header>
-  );
-}
-
-function MobileMenu({ onSelect, top, left, items }: { onSelect: (path: string) => void; top: number; left: number; items: TabItem[] }) {
-  const [menuWidth, setMenuWidth] = React.useState<number>(360);
-
-  React.useEffect(() => {
-    const compute = () => {
-      const maxLabel = items.reduce((acc, t) => Math.max(acc, t.label.length), 0);
-      const estimated = maxLabel * 12 + 48; // char width estimate + padding
-      const clamped = Math.max(220, Math.min(estimated, Math.floor(window.innerWidth * 0.95)));
-      setMenuWidth(clamped);
-    };
-    compute();
-    window.addEventListener("resize", compute);
-    return () => window.removeEventListener("resize", compute);
-  }, [items]);
-
-  return (
-    <div className="fixed z-[999]" style={{ top: `${top}px`, left: `${left}px` }}>
-      <div
-        className="border border-slate-800 bg-slate-950/95 backdrop-blur px-4 pb-3 shadow-lg rounded-b-xl max-h-[70vh] overflow-auto"
-        style={{ width: `${menuWidth}px` }}
-      >
-        <nav className="flex flex-col gap-2 pt-2">
-          {items.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onSelect(tab.path)}
-              className="text-left rounded-lg px-4 py-2 text-sm font-semibold text-slate-100 hover:bg-slate-800/70 border border-slate-800 flex items-center gap-3"
-            >
-              <span className="h-7 w-7 rounded-md overflow-hidden flex items-center justify-center bg-slate-900">
-                {tab.iconUrl ? (
-                  <img
-                    src={tab.iconUrl}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    style={{ transform: "scale(1.4)" }}
-                  />
-                ) : (
-                  <span className="text-[10px] font-semibold">{tab.label.slice(0, 2)}</span>
-                )}
-              </span>
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </nav>
-      </div>
-    </div>
   );
 }
 

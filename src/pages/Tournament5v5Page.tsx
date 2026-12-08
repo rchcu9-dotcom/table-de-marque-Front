@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMatchesFiltered, useMomentumMatches } from "../hooks/useMatches";
 import type { Match } from "../api/match";
@@ -11,16 +11,16 @@ import { usePartenaires } from "../hooks/usePartenaires";
 import SponsorFooter from "../components/sponsors/SponsorFooter";
 import { useStructureTournoi } from "../hooks/useStructureTournoi";
 import { useClassementsGroupes } from "../hooks/useClassementsGroupes";
-import { aCompetition, joursCompetition, libelleJour } from "../utils/structureTournoi";
+import { joursCompetition, libelleJour } from "../utils/structureTournoi";
 import {
   construireSections,
   estModeGraphe,
+  filtrerParJour,
   filtrerSections,
-  jourDuMatch,
+  jourInitial5v5,
   phaseInitiale,
-  sectionDuJour,
 } from "../utils/tableau5v5";
-import CompetitionAbsente from "../components/tournoi/CompetitionAbsente";
+import { useHauteurBlocHaut } from "../hooks/useHauteurBlocHaut";
 import Tournoi5v5Legacy2026 from "../components/tournoi5v5/legacy2026/Tournoi5v5Legacy2026";
 import BadgesTournoi5v5 from "../components/tournoi5v5/BadgesTournoi5v5";
 import SectionPhase from "../components/tournoi5v5/SectionPhase";
@@ -34,10 +34,7 @@ export default function Tournament5v5Page() {
   const { data: structure } = useStructureTournoi();
   const { data: allMatches5v5 } = useMatchesFiltered({ competitionType: "5v5", surface: "GG" });
 
-  // Spec §2.5 (planning) : accès direct par URL sans 5v5 dans l'édition → état vide explicite.
-  if (structure && !aCompetition(structure, "5v5")) {
-    return <CompetitionAbsente type="5v5" iconUrl={fiveV5Icon} />;
-  }
+  // Édition sans 5v5 : garde `SiCompetition` du routeur (spec ux-pages-et-liens-selon-formule R1).
   if (!structure || !allMatches5v5 || !estModeGraphe(structure, allMatches5v5)) {
     return <Tournoi5v5Legacy2026 />;
   }
@@ -116,27 +113,37 @@ function Tournoi5v5Graphe({ structure, allMatches5v5 }: { structure: StructureTo
   }, [allMatches5v5]);
 
   const focus = momentumFocus ?? focusGlobal;
-  const phaseVoulue = phaseChoisie !== undefined ? phaseChoisie : phaseInitiale(sectionsEquipe, focus);
-  // Une phase retirée par le filtre d'équipe ne reste pas sélectionnée.
-  const phaseSelectionnee =
-    phaseVoulue != null && sectionsEquipe.some((s) => s.phaseId === phaseVoulue) ? phaseVoulue : null;
-  const jourSelectionne = jourChoisi !== undefined ? jourChoisi : jourDuMatch(structure, focus);
 
-  const sectionsAffichees = React.useMemo(
-    () => filtrerSections(sectionsEquipe, { phaseId: phaseSelectionnee, equipe: null, classements }),
-    [sectionsEquipe, phaseSelectionnee, classements],
-  );
-
+  // Spec ux-page-tournoi-5v5-ergonomie R2 (Arch A2) : le jour est un vrai filtre,
+  // toujours un jour sélectionné ; il ne filtre qu'à partir de deux jours 5v5.
   const badgesJours = React.useMemo(
     () => joursCompetition(structure, "5v5").map((code) => ({ code, libelle: libelleJour(structure, code) })),
     [structure],
   );
+  const jourSelectionne =
+    jourChoisi !== undefined ? jourChoisi : jourInitial5v5(structure, sectionsEquipe, focus, new Date(nowMs));
+  const jourFiltre = badgesJours.length >= 2 ? jourSelectionne : null;
+  const sectionsDuJour = React.useMemo(
+    () => filtrerParJour(structure, sectionsEquipe, jourFiltre),
+    [structure, sectionsEquipe, jourFiltre],
+  );
+
+  const phaseVoulue = phaseChoisie !== undefined ? phaseChoisie : phaseInitiale(sectionsDuJour, focus);
+  // Une phase absente du jour choisi (ou retirée par le filtre d'équipe) ne reste pas sélectionnée.
+  const phaseSelectionnee =
+    phaseVoulue != null && sectionsDuJour.some((s) => s.phaseId === phaseVoulue) ? phaseVoulue : null;
+
+  const sectionsAffichees = React.useMemo(
+    () => filtrerSections(sectionsDuJour, { phaseId: phaseSelectionnee, equipe: null, classements }),
+    [sectionsDuJour, phaseSelectionnee, classements],
+  );
+
   const badgesPhases = React.useMemo(
     () =>
-      [...sectionsEquipe]
+      [...sectionsDuJour]
         .sort((a, b) => a.ordre - b.ordre)
         .map((s) => ({ phaseId: s.phaseId, nom: s.nom })),
-    [sectionsEquipe],
+    [sectionsDuJour],
   );
   // --- Défilement ---
   const sectionRefs = useRef<Record<number, HTMLElement | null>>({});
@@ -151,39 +158,17 @@ function Tournoi5v5Graphe({ structure, allMatches5v5 }: { structure: StructureTo
     aDefileVersMatch.current = true;
   }, [momentumFocus, sectionsAffichees]);
 
+  // Arch A2 : changer de jour remet « Toutes » et ramène la liste en haut.
+  const zoneDefilanteRef = useRef<HTMLDivElement | null>(null);
   const handleSelectJour = (code: string) => {
     setJourChoisi(code);
     setPhaseChoisie(null);
-    const cible = sectionDuJour(sectionsEquipe, code);
-    if (cible == null) return;
-    // Après le rendu « Toutes » : la section visée peut ne pas être encore montée.
-    setTimeout(() => {
-      sectionRefs.current[cible]?.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
-    }, 0);
+    zoneDefilanteRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
-  // --- Mise en page (même principe que le legacy : bloc haut fixe, zone défilante) ---
-  const [layout, setLayout] = useState<{ topOffset: number; paddingTop: number }>({ topOffset: 64, paddingTop: 320 });
+  // --- Mise en page : bloc haut fixe, zone défilante placée sous sa hauteur réelle (R1, Arch A1) ---
   const topBlockRef = useRef<HTMLDivElement | null>(null);
-  const recomputeLayout = React.useCallback(() => {
-    const header = document.querySelector("header");
-    const headerHeight = header ? header.getBoundingClientRect().height : 64;
-    const topHeight = topBlockRef.current ? topBlockRef.current.getBoundingClientRect().height : 220;
-    const gap = 8;
-    const topOffset = headerHeight + gap;
-    setLayout({ topOffset, paddingTop: topOffset + topHeight + gap });
-  }, []);
-  // Mesure du DOM (hauteur de l'en-tête et du bloc haut) : setState légitime après rendu.
-  useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- mesure du DOM
-    recomputeLayout();
-    window.addEventListener("resize", recomputeLayout);
-    return () => window.removeEventListener("resize", recomputeLayout);
-  }, [recomputeLayout]);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- mesure du DOM après changement des badges
-    recomputeLayout();
-  }, [recomputeLayout, badgesPhases.length, badgesJours.length, selectedTeam?.id]);
+  const layout = useHauteurBlocHaut(topBlockRef);
 
   return (
     <div className="fixed inset-0 overflow-hidden" data-testid="tournoi-5v5-graphe">
@@ -226,7 +211,7 @@ function Tournoi5v5Graphe({ structure, allMatches5v5 }: { structure: StructureTo
         className="absolute inset-x-4 bottom-4"
         style={{ top: `${layout.paddingTop}px`, height: `calc(100vh - ${layout.paddingTop}px - 24px)` }}
       >
-        <div className="max-w-6xl mx-auto h-full overflow-y-auto space-y-6 pb-24 md:pb-6">
+        <div className="max-w-6xl mx-auto h-full overflow-y-auto space-y-6 pb-24 md:pb-6" ref={zoneDefilanteRef}>
           <section
             className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-md shadow-slate-950"
             data-testid="tournament-momentum"

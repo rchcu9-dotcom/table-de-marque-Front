@@ -54,11 +54,13 @@ vi.mock("../../../providers/SelectedTeamProvider", () => ({
 let mockEtape: EditionEtape | null = "CLOTUREE";
 let mockRole: ProfilRole | null = null;
 let mockPublie = true;
+// Spec ux-pages-et-liens-selon-formule R4 : nom / année de l'édition (absents par défaut).
+let mockEditionNom: { nom?: string; annee?: number } = {};
 vi.mock("../../../hooks/useInscriptionSession", () => ({
   useInscriptionSession: () => ({
     role: mockRole,
     etape: mockEtape,
-    edition: mockEtape ? { affichagePlanningPublic: mockPublie } : null,
+    edition: mockEtape ? { affichagePlanningPublic: mockPublie, ...mockEditionNom } : null,
     planningPublie:
       mockEtape === "TOURNOI_DEMARRE" || (mockEtape === "CLOTUREE" && mockPublie),
     hasDossierAccess: false,
@@ -104,6 +106,7 @@ beforeEach(() => {
   mockEtape = "CLOTUREE";
   mockRole = null;
   mockPublie = true;
+  mockEditionNom = {};
   mockTeams = DEFAULT_TEAMS;
   mockEditionFormule = undefined;
   mockSetSelectedTeam.mockClear();
@@ -255,54 +258,69 @@ describe("TopBar — masquage du bouton Suivre une équipe avant clôture", () =
   });
 });
 
-describe("TopBar — composition barre visible / hamburger", () => {
-  const HAMBURGER_LABEL = "Ouvrir le menu";
-
-  /** Libellés (aria-label) des boutons de la barre visible (Tabs variant top). */
-  function visibleBarLabels(): string[] {
-    const bar = screen.getAllByRole("navigation")[0];
-    return within(bar)
+// Spec ux-nav-onglets-debordement-vers-plus (Arch D1, D5, D8) : « Plus » vit dans la barre d'onglets ;
+// plus de hamburger « Ouvrir le menu » dans la TopBar. jsdom ne calcule pas la mise en page : sans mesure,
+// tous les onglets principaux sont visibles et « Plus » ne porte que les entrées secondaires.
+describe("TopBar — onglets et « Plus » (spec ux-nav-onglets-debordement-vers-plus)", () => {
+  /** Libellés (aria-label) des boutons de la barre du haut. */
+  function libellesBarre(): string[] {
+    return within(screen.getByTestId("nav-haut"))
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? "");
   }
 
-  /** Ouvre le hamburger et renvoie les libellés de ses items (dernier <nav>). */
-  function hamburgerLabels(): string[] {
-    fireEvent.click(screen.getAllByRole("button", { name: HAMBURGER_LABEL })[0]);
-    const navs = screen.getAllByRole("navigation");
-    const menu = navs[navs.length - 1];
-    return within(menu)
-      .getAllByRole("button")
-      .map((b) => b.textContent ?? "");
+  /** Ouvre « Plus » et renvoie les libellés de ses entrées. */
+  function libellesPlus(): string[] {
+    fireEvent.click(screen.getByTestId("nav-plus"));
+    return within(screen.getByTestId("menu-plus"))
+      .getAllByRole("menuitem")
+      .map((b) => (b.textContent ?? "").trim());
   }
 
-  it("tournoi construit : le hamburger contient exactement Live, Challenge, Tournoi 3v3", () => {
+  it("plus aucun bouton « Ouvrir le menu » (hamburger mobile et desktop supprimés)", () => {
     mockEtape = "CLOTUREE";
     mockRole = "ORGANISATEUR";
     renderTopBar();
 
-    const menu = hamburgerLabels();
-    expect(menu.map((l) => l.trim())).toEqual([
-      expect.stringContaining("Live"),
-      expect.stringContaining("Challenge"),
-      expect.stringContaining("Tournoi 3v3"),
-    ]);
+    expect(screen.queryByRole("button", { name: "Ouvrir le menu" })).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("nav-plus")).toHaveLength(1);
   });
 
-  it("tournoi construit : la barre visible porte Accueil, Planning, Tournoi 5v5, Inscription, Admin, Table de marque", () => {
+  it("tournoi construit : la barre porte Accueil, Planning, Tournoi 5v5, Inscription, Admin, Table de marque, puis « Plus »", () => {
     mockEtape = "CLOTUREE";
     mockRole = "ORGANISATEUR";
     renderTopBar();
 
-    // docs/specs/tdm-navigation-acces-operateur.md §2.1 : Table de marque, en dernier.
-    expect(visibleBarLabels()).toEqual([
+    // docs/specs/tdm-navigation-acces-operateur.md §2.1 : Table de marque, dernier onglet principal.
+    expect(libellesBarre()).toEqual([
       "Accueil",
       "Planning",
       "Tournoi 5v5",
       "Inscription",
       "Admin",
       "Table de marque",
+      "Plus",
     ]);
+  });
+
+  it("CA4 : tout tient → « Plus » ne contient que Live, Challenge, Tournoi 3v3, sans séparateur", () => {
+    mockEtape = "CLOTUREE";
+    mockRole = "ORGANISATEUR";
+    renderTopBar();
+
+    expect(libellesPlus()).toEqual(["Live", "Challenge", "Tournoi 3v3"]);
+    expect(screen.queryByTestId("menu-plus-separateur")).not.toBeInTheDocument();
+  });
+
+  it("le bouton « Plus » annonce un menu et son état ouvert", () => {
+    mockEtape = "CLOTUREE";
+    renderTopBar();
+
+    const plus = screen.getByTestId("nav-plus");
+    expect(plus).toHaveAttribute("aria-haspopup", "menu");
+    expect(plus).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(plus);
+    expect(screen.getByTestId("nav-plus")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("organisateur, inscriptions ouvertes : pas de Table de marque dans la barre", () => {
@@ -310,7 +328,7 @@ describe("TopBar — composition barre visible / hamburger", () => {
     mockRole = "ORGANISATEUR";
     renderTopBar();
 
-    expect(visibleBarLabels()).not.toContain("Table de marque");
+    expect(libellesBarre()).not.toContain("Table de marque");
   });
 
   it.each<[ProfilRole | null, EditionEtape]>([
@@ -319,27 +337,23 @@ describe("TopBar — composition barre visible / hamburger", () => {
     ["ORGANISATEUR", "TOURNOI_DEMARRE"],
     ["TABLE_DE_MARQUE", "CLOTUREE"],
     ["RESPONSABLE_EQUIPE", "CREEE"],
-  ])("aucun recoupement barre visible / hamburger (rôle=%s, étape=%s)", (role, etape) => {
+  ])("aucun recoupement barre / « Plus » (rôle=%s, étape=%s)", (role, etape) => {
     mockRole = role;
     mockEtape = etape;
     renderTopBar();
 
-    const bar = visibleBarLabels();
-    if (screen.queryAllByRole("button", { name: HAMBURGER_LABEL }).length === 0) return;
-    const menu = hamburgerLabels();
-    for (const label of menu) {
-      expect(bar.some((b) => label.includes(b))).toBe(false);
-    }
+    const barre = libellesBarre().filter((l) => l !== "Plus");
+    if (!screen.queryByTestId("nav-plus")) return;
+    for (const label of libellesPlus()) expect(barre).not.toContain(label);
   });
 
-  it("« Inscription » n'apparaît qu'une seule fois, dans la barre visible, une fois le menu ouvert", () => {
+  it("« Inscription » n'apparaît qu'une seule fois, menu « Plus » ouvert", () => {
     mockEtape = "CLOTUREE";
     mockRole = "ORGANISATEUR";
     renderTopBar();
 
-    fireEvent.click(screen.getAllByRole("button", { name: HAMBURGER_LABEL })[0]);
+    fireEvent.click(screen.getByTestId("nav-plus"));
 
-    expect(screen.getAllByText("Inscription")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Inscription" })).toHaveLength(1);
   });
 
@@ -348,29 +362,33 @@ describe("TopBar — composition barre visible / hamburger", () => {
     ["TABLE_DE_MARQUE", "INSCRIPTIONS_OUVERTES"],
     ["RESPONSABLE_EQUIPE", "INSCRIPTIONS_OUVERTES"],
     [null, "CREEE"],
-  ])("phase d'inscription (rôle=%s, étape=%s) : liste vide, aucun bouton hamburger", (role, etape) => {
+  ])("phase d'inscription (rôle=%s, étape=%s) : rien à mettre dans « Plus », pas de bouton", (role, etape) => {
     mockRole = role;
     mockEtape = etape;
     renderTopBar();
 
-    expect(screen.queryByRole("button", { name: HAMBURGER_LABEL })).not.toBeInTheDocument();
-    expect(screen.queryByText("Plus")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("nav-plus")).not.toBeInTheDocument();
+    // La rangée de mesure (portail aria-hidden) mesure toujours un « Plus » : on ne regarde que la barre.
+    expect(within(screen.getByTestId("nav-haut")).queryByText("Plus")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Plus/ })).not.toBeInTheDocument();
   });
 
-  it("les deux boutons hamburger (mobile et desktop) portent le libellé « Plus »", () => {
+  it("choisir une entrée de « Plus » navigue et ferme le menu", () => {
     mockEtape = "CLOTUREE";
     renderTopBar();
 
-    const buttons = screen.getAllByRole("button", { name: HAMBURGER_LABEL });
-    expect(buttons).toHaveLength(2);
-    buttons.forEach((b) => expect(b).toHaveTextContent("Plus"));
+    fireEvent.click(screen.getByTestId("nav-plus"));
+    fireEvent.click(screen.getByTestId("menu-plus-item-live"));
+
+    expect(mockNavigate).toHaveBeenCalledWith("/live");
+    expect(screen.queryByTestId("menu-plus")).not.toBeInTheDocument();
   });
 
   it("ferme le menu résiduel quand la liste devient vide", () => {
     mockEtape = "CLOTUREE";
     const { rerender } = renderTopBar();
-    fireEvent.click(screen.getAllByRole("button", { name: HAMBURGER_LABEL })[0]);
-    expect(screen.getAllByRole("navigation")).toHaveLength(2);
+    fireEvent.click(screen.getByTestId("nav-plus"));
+    expect(screen.getByTestId("menu-plus")).toBeInTheDocument();
 
     mockEtape = "INSCRIPTIONS_OUVERTES";
     rerender(
@@ -379,7 +397,57 @@ describe("TopBar — composition barre visible / hamburger", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    expect(screen.queryByTestId("menu-plus")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("nav-plus")).not.toBeInTheDocument();
+  });
+
+  it("R5 : la TopBar n'accepte plus de contenu injecté (aucun champ de recherche)", () => {
+    mockEtape = "TOURNOI_DEMARRE";
+    renderTopBar();
+
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+});
+
+describe("TopBar — titre (R7, Arch D8)", () => {
+  it("sous 480 px : nom sans « Tournoi » ; au-delà : nom complet ; title = nom complet", () => {
+    mockEditionNom = { nom: "Tournoi RCHC U11 2027", annee: 2027 };
+    renderTopBar();
+
+    const titre = screen.getByTestId("topbar-titre");
+    expect(titre).toHaveAttribute("title", "Tournoi RCHC U11 2027");
+    const court = screen.getByTestId("topbar-titre-court");
+    expect(court).toHaveTextContent(/^RCHC U11 2027$/);
+    expect(court.className).toContain("min-[480px]:hidden");
+    const long = within(titre).getByText("Tournoi RCHC U11 2027");
+    expect(long.className).toContain("max-[479px]:hidden");
+  });
+
+  it("R4 (spec ux-pages-et-liens-selon-formule) : édition non chargée → « Tournoi RCHC », jamais d'année en dur", () => {
+    renderTopBar();
+
+    const titre = screen.getByTestId("topbar-titre");
+    expect(titre).toHaveAttribute("title", "Tournoi RCHC");
+    expect(screen.getByTestId("topbar-titre-court")).toHaveTextContent(/^RCHC$/);
+    expect(titre.textContent).not.toMatch(/2026/);
+  });
+
+  it("R4 : édition sans nom mais avec année → titre court « RCHC U11 {année} »", () => {
+    mockEditionNom = { annee: 2027 };
+    renderTopBar();
+
+    expect(screen.getByTestId("topbar-titre")).toHaveAttribute("title", "Tournoi RCHC");
+    expect(screen.getByTestId("topbar-titre-court")).toHaveTextContent(/^RCHC U11 2027$/);
+  });
+
+  it("à partir de md, le titre cède la place aux onglets (flex-none, largeur bornée)", () => {
+    renderTopBar();
+
+    const bloc = screen.getByTestId("topbar-titre").parentElement as HTMLElement;
+    expect(bloc.className).toContain("md:flex-none");
+    expect(bloc.className).toMatch(/md:max-w-/);
+    expect(screen.getByTestId("nav-haut").className).toContain("flex-1");
+    expect(screen.getByTestId("nav-haut").className).toContain("min-w-0");
   });
 });
 
@@ -464,5 +532,61 @@ describe("TopBar — sélecteur borné par la formule du tournoi (accueil-equipe
       logoUrl: "http://localhost:5173/assets/logos/champigny.png",
       muted: false,
     });
+  });
+});
+
+// Spec ux-etats-vides-et-microcopie — R6 / CA3 (Arch D6). jsdom ne calcule pas la mise en page :
+// on vérifie ici le contrat (classes Tailwind, accessibilité) ; la tenue sur une ligne à 390 px
+// est vérifiée par l'E2E mock `ux-entete-mobile.spec.ts`.
+describe("TopBar — sélecteur d'équipe en mobile (R6, CA3)", () => {
+  it("le bouton garde son nom accessible « Suivre une équipe » et porte une icône décorative", () => {
+    renderTopBar();
+
+    const btn = screen.getByRole("button", { name: "Suivre une équipe" });
+    expect(btn).toHaveAttribute("aria-label", "Suivre une équipe");
+    const svg = btn.querySelector("svg");
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("sous 480 px, le texte passe en sr-only et le bouton devient un rond de 40 px", () => {
+    renderTopBar();
+
+    const btn = screen.getByTestId("topbar-suivre-equipe");
+    const texte = within(btn).getByText("Suivre une équipe");
+    expect(texte.className).toContain("max-[479px]:sr-only");
+    expect(btn.className).toContain("whitespace-nowrap");
+    expect(btn.className).toContain("max-[479px]:h-10");
+    expect(btn.className).toContain("max-[479px]:w-10");
+  });
+
+  // Spec ux-nav-onglets-debordement-vers-plus R4 : en mobile, « Plus » est le dernier onglet de la barre
+  // du bas ; la TopBar n'en a plus (la barre d'onglets du haut, « Plus » compris, est masquée sous md).
+  it("en mobile, pas de « Plus » dans la TopBar : la barre d'onglets du haut est masquée sous md", () => {
+    renderTopBar();
+
+    const barre = screen.getByTestId("nav-haut");
+    expect(barre.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(barre.className).toContain("md:flex");
+    expect(barre).toContainElement(screen.getByTestId("nav-plus"));
+  });
+
+  it("seul le titre se tronque : bloc titre min-w-0 flex-1, titre truncate", () => {
+    renderTopBar();
+
+    const titre = screen.getByTestId("topbar-titre");
+    expect(titre.className).toContain("truncate");
+    expect(titre.className).toContain("min-w-0");
+    const bloc = titre.parentElement as HTMLElement;
+    expect(bloc.className).toContain("min-w-0");
+    expect(bloc.className).toContain("flex-1");
+  });
+
+  it("avec une équipe suivie, le bouton logo rond reste en place (pas de texte)", () => {
+    mockSelectedTeam = { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" };
+    renderTopBar();
+
+    expect(screen.queryByTestId("topbar-suivre-equipe")).not.toBeInTheDocument();
+    expect(screen.getByTitle("Ne plus suivre : Rennes").className).toContain("h-10 w-10");
   });
 });

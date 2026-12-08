@@ -4,22 +4,29 @@ import { useMatchesFiltered } from "../hooks/useMatches";
 import { useStructureTournoi } from "../hooks/useStructureTournoi";
 import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
 import {
+  HAUTEUR_ENTETE_CALENDRIER,
   construireCalendrier,
   enMinutes,
+  hauteurLigne,
   heureParis,
   jourParDefaut,
+  libelleBarre,
+  minuteDefilementInitial,
+  minuteMaintenant,
+  type BarreCalendrier,
 } from "../utils/planningCalendaire";
+import { tournamentDateKey } from "../utils/tournamentDate";
+import { useMaintenant } from "../hooks/useMaintenant";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { ACCUEIL_CRUMB, PLANNING_CRUMB } from "../components/navigation/breadcrumbItems";
 
 const TEAM_COL_W = 120;
-const ROW_H = 44;
-const BAR_H = 22;
-const BAR_Y_OFF = (ROW_H - BAR_H) / 2;
-const HEADER_H = 36;
+const HEADER_H = HAUTEUR_ENTETE_CALENDRIER;
 const CHART_W = 1500;
 
 const C_NOW = "#ef4444";
+
+type Infobulle = { x: number; y: number; text: string; cle: string | null };
 
 export default function PlanningCalendairePage() {
   const { data: allMatches } = useMatchesFiltered({});
@@ -32,7 +39,8 @@ export default function PlanningCalendairePage() {
   // Onglets = jours de la structure (spec §2.4).
   const jours = React.useMemo(() => structure?.jours ?? [], [structure]);
   const [selectedDay, setSelectedDay] = React.useState<string | null>(null);
-  const activeDay = selectedDay ?? jourParDefaut(structure, new Date());
+  const maintenant = useMaintenant();
+  const activeDay = selectedDay ?? jourParDefaut(structure, maintenant);
 
   React.useLayoutEffect(() => {
     const update = () => {
@@ -62,20 +70,54 @@ export default function PlanningCalendairePage() {
     (_, i) => T_START + i * 60,
   );
 
-  const SVG_H = HEADER_H + rows.length * ROW_H + 10;
-  const [tooltip, setTooltip] = React.useState<{ x: number; y: number; text: string } | null>(null);
+  // R5 (spec ux-planning-calendaire-et-timeline) : la grille occupe la hauteur disponible.
+  const [hauteurDispo, setHauteurDispo] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const mesurer = () => setHauteurDispo(el.clientHeight);
+    mesurer();
+    if (typeof ResizeObserver === "undefined") return;
+    const obs = new ResizeObserver(mesurer);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const ROW_H = hauteurLigne(hauteurDispo, rows.length);
+  const BAR_H = Math.round(ROW_H / 2);
+  const BAR_Y_OFF = (ROW_H - BAR_H) / 2;
 
+  const SVG_H = HEADER_H + rows.length * ROW_H + 10;
+  // R3 : `cle` = barre ouverte au toucher (bascule) ; null = infobulle de survol.
+  const [tooltip, setTooltip] = React.useState<Infobulle | null>(null);
+
+  // R1 : position initiale = premier événement du jour (ou l'heure actuelle le jour même).
+  // La colonne des équipes est collante : la minute cible se place juste à sa droite.
+  const jourAffiche = jours.find((j) => j.code === activeDay) ?? null;
+  const estAujourdhui = !!jourAffiche && jourAffiche.date === tournamentDateKey(maintenant);
+  const minuteCourante = enMinutes(heureParis(maintenant.toISOString()) ?? "00:00");
+  const minuteInitiale = minuteDefilementInitial(calendrier, estAujourdhui, minuteCourante);
+  // Repositionné au changement de jour ou de contenu, pas à chaque minute de l'horloge
+  // (l'utilisateur a pu faire défiler la grille entre-temps).
+  const positionneePourRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!scrollRef.current || rows.length === 0) return;
+    const cle = `${activeDay}|${rows.length}|${T_START}|${T_END}`;
+    if (positionneePourRef.current === cle) return;
+    positionneePourRef.current = cle;
+    const x = ((minuteInitiale - T_START) / (T_END - T_START)) * CHART_W;
+    scrollRef.current.scrollLeft = Math.max(0, x);
+  }, [activeDay, rows.length, T_START, T_END, minuteInitiale]);
 
-    const nowMin = enMinutes(heureParis(new Date().toISOString()) ?? "00:00");
-    const xNow = ((nowMin - T_START) / (T_END - T_START)) * CHART_W;
-    const containerW = scrollRef.current.clientWidth;
+  const basculerInfobulle = (e: React.MouseEvent, bar: BarreCalendrier, cle: string) => {
+    e.stopPropagation();
+    setTooltip((t) => (t?.cle === cle ? null : { x: e.clientX + 14, y: e.clientY - 32, text: bar.infobulle, cle }));
+  };
+  const survoler = (e: React.MouseEvent, bar: BarreCalendrier) =>
+    setTooltip((t) => (t?.cle ? t : { x: e.clientX + 14, y: e.clientY - 32, text: bar.infobulle, cle: null }));
 
-    scrollRef.current.scrollLeft = Math.max(0, xNow - containerW / 2 - TEAM_COL_W);
-  }, [activeDay, rows.length, T_START, T_END]);
-
-  const nowMin = enMinutes(heureParis(new Date().toISOString()) ?? "00:00");
+  // R5 (spec ux-dates-heures-multi-jours) : ligne et légende « Maintenant » seulement si le jour
+  // affiché est aujourd'hui (Paris) et que l'heure tombe dans l'axe.
+  const nowMin = minuteMaintenant(structure, activeDay, maintenant, calendrier.axe);
   const legend = calendrier.legende.map((item) => ({ color: item.couleur, label: item.libelle }));
 
   return (
@@ -125,17 +167,21 @@ export default function PlanningCalendairePage() {
             </div>
           ))}
 
-          <div className="flex items-center gap-1.5 ml-2">
-            <div className="w-3 h-0.5 flex-shrink-0" style={{ background: C_NOW }} />
-            <span className="text-xs text-slate-400">Maintenant</span>
-          </div>
+          {nowMin !== null && (
+            <div className="flex items-center gap-1.5 ml-2" data-testid="legende-maintenant">
+              <div className="w-3 h-0.5 flex-shrink-0" style={{ background: C_NOW }} />
+              <span className="text-xs text-slate-400">Maintenant</span>
+            </div>
+          )}
         </div>
       </div>
 
       <div
         ref={scrollRef}
         className="flex-1 overflow-auto pb-24 md:pb-6"
-        onMouseLeave={() => setTooltip(null)}
+        data-testid="calendrier-defilement"
+        onMouseLeave={() => setTooltip((t) => (t?.cle ? t : null))}
+        onClick={() => setTooltip(null)}
       >
         <div style={{ display: "flex", minWidth: TEAM_COL_W + CHART_W + 10 }}>
           <div
@@ -160,8 +206,15 @@ export default function PlanningCalendairePage() {
                   borderBottom: "1px solid #1e293b",
                 }}
                 className="flex items-center px-2"
+                data-testid={row.type === "groupe" ? "ligne-calendrier-groupe" : "ligne-calendrier-equipe"}
               >
-                <span className="text-xs text-slate-300 font-medium truncate leading-tight">
+                {/* R3 (spec ux-libelles-placeholders-groupes-statuts) : ligne de groupe atténuée. */}
+                <span
+                  className={`text-xs truncate leading-tight ${
+                    row.type === "groupe" ? "italic text-slate-400" : "text-slate-300 font-medium"
+                  }`}
+                  title={row.libelle}
+                >
                   {row.libelle}
                 </span>
               </div>
@@ -218,19 +271,22 @@ export default function PlanningCalendairePage() {
               return row.barres.map((bar, j) => {
                 const x = xOf(enMinutes(bar.debut));
                 const w = wOf(bar.debut, bar.fin);
+                const cle = `${row.cle}|${j}`;
+                const texte = libelleBarre(bar, w);
 
                 return (
                   <g
                     key={j}
                     cursor="pointer"
-                    onMouseEnter={(e) =>
-                      setTooltip({ x: e.clientX + 14, y: e.clientY - 32, text: bar.infobulle })
-                    }
-                    onMouseMove={(e) =>
-                      setTooltip({ x: e.clientX + 14, y: e.clientY - 32, text: bar.infobulle })
-                    }
-                    onMouseLeave={() => setTooltip(null)}
+                    data-testid="barre-calendrier"
+                    data-incertain={bar.incertain ? "true" : undefined}
+                    onMouseEnter={(e) => survoler(e, bar)}
+                    onMouseMove={(e) => survoler(e, bar)}
+                    onMouseLeave={() => setTooltip((t) => (t?.cle ? t : null))}
+                    // R3 : au toucher, ouvre / referme l'infobulle de cette barre.
+                    onClick={(e) => basculerInfobulle(e, bar, cle)}
                   >
+                    <title>{bar.infobulle}</title>
                     <rect
                       x={x}
                       y={y + BAR_Y_OFF}
@@ -238,19 +294,22 @@ export default function PlanningCalendairePage() {
                       height={BAR_H}
                       fill={bar.couleur}
                       rx={4}
+                      {...(bar.incertain
+                        ? { stroke: "#fcd34d", strokeWidth: 1.5, strokeDasharray: "3,2" }
+                        : {})}
                     />
 
-                    {w > 24 && (
+                    {texte && (
                       <text
                         x={x + w / 2}
-                        y={y + BAR_Y_OFF + BAR_H / 2 + 4}
+                        y={y + BAR_Y_OFF + BAR_H / 2 + 3}
                         fill="#fff"
                         fontSize={9}
                         textAnchor="middle"
                         fontWeight="600"
                         pointerEvents="none"
                       >
-                        {bar.libelle}
+                        {texte}
                       </text>
                     )}
                   </g>
@@ -258,8 +317,9 @@ export default function PlanningCalendairePage() {
               });
             })}
 
-            {nowMin >= T_START && nowMin <= T_END && (
+            {nowMin !== null && (
               <line
+                data-testid="ligne-maintenant"
                 x1={xOf(nowMin)}
                 y1={HEADER_H}
                 x2={xOf(nowMin)}

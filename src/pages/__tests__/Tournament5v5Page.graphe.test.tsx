@@ -1,9 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import Tournament5v5Page from "../Tournament5v5Page";
 import sourcePage from "../Tournament5v5Page.tsx?raw";
+import SiCompetition from "../../components/tournoi/SiCompetition";
 import type { Match } from "../../api/match";
 import type { ClassementGroupe, StructureTournoi } from "../../api/tournoi";
 import {
@@ -15,6 +16,13 @@ import {
   structure2026Legacy,
   structureGraphe,
 } from "../../utils/__tests__/tournoi5v5.fixture";
+import {
+  classementsFormuleLocale,
+  FL,
+  FL_SEPAREES,
+  matchsFormuleLocale,
+  structureFormuleLocale,
+} from "../../utils/__tests__/formuleLocale.fixture";
 
 // Spec tournoi-5v5-selon-formule-sportive — page en mode « graphe » (CA1, 5, 6, 7, 8, 12) et bascule legacy (A7).
 
@@ -54,6 +62,15 @@ vi.mock("../../hooks/usePartenaires", () => ({
 }));
 
 const scrollIntoViewMock = vi.fn();
+const scrollToMock = vi.fn();
+
+function avecFormuleLocale(options: { samediJoue?: boolean; finalesSeparees?: boolean } = {}) {
+  mockStructure = structureFormuleLocale({ finalesSeparees: options.finalesSeparees });
+  mockMatches = matchsFormuleLocale({ samediJoue: options.samediJoue });
+  mockClassements = classementsFormuleLocale({ samediJoue: options.samediJoue });
+  // Samedi joué → dimanche matin ; sinon samedi matin, avant le premier match.
+  vi.setSystemTime(new Date(options.samediJoue ? "2027-05-30T05:00:00.000Z" : "2027-05-29T05:00:00.000Z"));
+}
 
 function renderPage() {
   return render(
@@ -69,6 +86,7 @@ const badgesPhases = () => within(screen.getByTestId("badges-phases")).getAllByR
 describe("Tournament5v5Page — mode graphe", () => {
   beforeAll(() => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { value: scrollIntoViewMock, writable: true });
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: scrollToMock, writable: true });
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       cb(0);
       return 0;
@@ -91,16 +109,18 @@ describe("Tournament5v5Page — mode graphe", () => {
     vi.useRealTimers();
   });
 
-  it("CA1 : après « Toutes », une section par phase (noms admin), 4 poules, 2 demis, finale, petite finale, match de classement", () => {
+  it("CA1 : une section par phase (noms admin) et par jour : 4 poules le samedi ; demis, finale, petite finale, match de classement le dimanche", () => {
     renderPage();
     expect(screen.getByTestId("tournoi-5v5-graphe")).toBeInTheDocument();
-    fireEvent.click(within(screen.getByTestId("badges-phases")).getByRole("button", { name: "Toutes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Samedi" }));
 
-    expect(titresSections()).toEqual(["Tableau final — Dimanche", "Phase de poules — Samedi"]);
+    expect(titresSections()).toEqual(["Phase de poules — Samedi"]);
     const poules = screen.getByTestId(`phase-${PHASE_POULES}`);
     expect(within(poules).getAllByTestId("badge-nature").map((b) => b.textContent)).toEqual(["Poule", "Poule", "Poule", "Poule"]);
     expect(within(poules).getByTestId(`groupe-classement-${G.POULE_1}`)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Dimanche" }));
+    expect(titresSections()).toEqual(["Tableau final — Dimanche"]);
     const finales = screen.getByTestId(`phase-${PHASE_FINALES}`);
     expect(within(finales).getAllByTestId("badge-nature").map((b) => b.textContent)).toEqual([
       "Demi-finale",
@@ -113,11 +133,12 @@ describe("Tournament5v5Page — mode graphe", () => {
     expect(within(screen.getByTestId(`groupe-${G.PETITE_FINALE}`)).getByTestId("groupe-places")).toHaveTextContent("3e place");
   });
 
-  it("A9 : sélection initiale = phase du prochain match (focus momentum) ; badge actif", () => {
+  it("A9 / ergonomie A2 : jour initial = jour du prochain match (focus momentum) ; une seule phase ce jour-là → pas de badges de phase", () => {
     renderPage();
     expect(titresSections()).toEqual(["Tableau final — Dimanche"]);
-    expect(within(screen.getByTestId("badges-phases")).getByRole("button", { name: "Tableau final" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("badges-phases")).not.toBeInTheDocument();
     expect(within(screen.getByTestId("badges-jours")).getByRole("button", { name: "Dimanche" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(screen.getByTestId("badges-jours")).getByRole("button", { name: "Samedi" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("A9 : match en direct en poule → la phase de poules est sélectionnée", () => {
@@ -126,13 +147,17 @@ describe("Tournament5v5Page — mode graphe", () => {
     expect(titresSections()).toEqual(["Phase de poules — Samedi"]);
   });
 
-  it("CA6 : badges de phase = « Toutes » + noms de l'admin, dans l'ordre ; filtre et « Toutes » réaffiche tout", () => {
+  it("CA6 : badges de phase = « Toutes » + phases du jour, dans l'ordre ; filtre et « Toutes » réaffiche tout", () => {
+    avecFormuleLocale({ samediJoue: true });
     renderPage();
-    expect(badgesPhases().map((b) => b.textContent)).toEqual(["Toutes", "Phase de poules", "Tableau final"]);
-    fireEvent.click(screen.getByRole("button", { name: "Phase de poules" }));
-    expect(titresSections()).toEqual(["Phase de poules — Samedi"]);
+    // Focus = premier match à venir (poule A, dimanche) : Dimanche + Phase de poules.
+    expect(badgesPhases().map((b) => b.textContent)).toEqual(["Toutes", "Phase de poules", "Phase finale"]);
+    expect(within(screen.getByTestId("badges-phases")).getByRole("button", { name: "Phase de poules" })).toHaveAttribute("aria-pressed", "true");
+    expect(titresSections()).toEqual(["Phase de poules — Dimanche"]);
+    fireEvent.click(screen.getByRole("button", { name: "Phase finale" }));
+    expect(titresSections()).toEqual(["Phase finale — Dimanche"]);
     fireEvent.click(screen.getByRole("button", { name: "Toutes" }));
-    expect(titresSections()).toHaveLength(2);
+    expect(titresSections()).toEqual(["Phase de poules — Dimanche", "Phase finale — Dimanche"]);
   });
 
   it("CA5 : édition à 2 jours → 2 badges ; à 4 jours → 4 badges, libellés de l'édition", () => {
@@ -149,16 +174,21 @@ describe("Tournament5v5Page — mode graphe", () => {
     ]);
   });
 
-  it("A9 : clic sur un jour → filtre remis à « Toutes » et défilement vers la première section de ce jour", async () => {
+  it("ergonomie A2 : clic sur un jour → phase remise à « Toutes », liste ramenée en haut", () => {
+    avecFormuleLocale({ samediJoue: true });
     renderPage();
-    scrollIntoViewMock.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Phase finale" }));
+    scrollToMock.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Samedi" }));
-    expect(within(screen.getByTestId("badges-phases")).getByRole("button", { name: "Toutes" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Samedi" })).toHaveAttribute("aria-pressed", "true");
+    expect(scrollToMock).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    // La zone remontée est celle qui défile (elle contient le momentum).
+    expect(scrollToMock.mock.contexts.at(-1) as HTMLElement).toContainElement(screen.getByTestId("tournament-momentum"));
+    // Samedi : seule la phase de poules, donc pas de badges de phase.
+    expect(titresSections()).toEqual(["Phase de poules — Samedi · suite dimanche"]);
+    fireEvent.click(screen.getByRole("button", { name: "Dimanche" }));
+    expect(within(screen.getByTestId("badges-phases")).getByRole("button", { name: "Toutes" })).toHaveAttribute("aria-pressed", "true");
     expect(titresSections()).toHaveLength(2);
-    await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalledWith(expect.objectContaining({ block: "start" })));
-    const section = scrollIntoViewMock.mock.contexts.at(-1) as HTMLElement;
-    expect(section).toHaveAttribute("data-testid", `phase-${PHASE_POULES}`);
   });
 
   it("CA7 : avant résolution, libellés d'attente ; après validation, équipes réelles", () => {
@@ -170,9 +200,25 @@ describe("Tournament5v5Page — mode graphe", () => {
 
     mockMatches = matchsGraphe({ resolus: true, finaleTerminee: true });
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Toutes" }));
     expect(within(screen.getByTestId(`groupe-${G.DEMI_1}`)).getByText("Rennes")).toBeInTheDocument();
     expect(within(screen.getByTestId(`groupe-${G.FINALE}`)).getByText("Rennes")).toHaveClass("text-emerald-300");
+  });
+
+  // Spec ux-libelles-placeholders-groupes-statuts — R1, R2, R4.
+  it("phase finale non résolue : pastilles neutres (jamais « 1E », « VA », « PE ») et titres de groupe selon la nature", () => {
+    mockMatches = matchsGraphe().map((m) =>
+      m.id === "14" ? { ...m, teamA: "Perdant Groupe Demi 1", teamB: "Perdant Groupe Demi 2" } : m,
+    );
+    renderPage();
+    const demi = screen.getByTestId(`groupe-${G.DEMI_1}`);
+    expect(within(demi).getAllByTestId("pastille-attente")).toHaveLength(2);
+    expect(within(demi).getByRole("heading", { level: 3 })).toHaveTextContent("Demi-finale 1");
+    const finale = screen.getByTestId(`groupe-${G.FINALE}`);
+    expect(within(finale).getAllByTestId("pastille-attente")).toHaveLength(2);
+    expect(finale.textContent).not.toMatch(/\b(VA|1E|PE)\b/);
+    const petite = screen.getByTestId(`groupe-${G.PETITE_FINALE}`);
+    expect(within(petite).getByText("Perdant Demi 1")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Groupe Demi|Groupe Poule/);
   });
 
   it("CA8 : équipe suivie → seules ses cartes de groupe sont visibles", () => {
@@ -189,11 +235,11 @@ describe("Tournament5v5Page — mode graphe", () => {
     selectedTeam = { id: "Rennes", name: "Rennes" };
     mockMatches = matchsGraphe({ resolus: true });
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Toutes" }));
-    expect(screen.getAllByTestId(/^groupe-\d+$/).map((el) => el.getAttribute("data-testid"))).toEqual([
-      `groupe-${G.DEMI_1}`,
-      `groupe-${G.POULE_1}`,
-    ]);
+    // Prochain match de Rennes = sa demi (dimanche) ; sa poule est au samedi.
+    const groupes = () => screen.getAllByTestId(/^groupe-\d+$/).map((el) => el.getAttribute("data-testid"));
+    expect(groupes()).toEqual([`groupe-${G.DEMI_1}`]);
+    fireEvent.click(screen.getByRole("button", { name: "Samedi" }));
+    expect(groupes()).toEqual([`groupe-${G.POULE_1}`]);
   });
 
   it("équipe suivie sans aucun groupe → message « Aucun match à afficher »", () => {
@@ -202,6 +248,69 @@ describe("Tournament5v5Page — mode graphe", () => {
     mockMomentum = [];
     renderPage();
     expect(screen.getByText("Aucun match à afficher.")).toBeInTheDocument();
+  });
+
+  // Spec ux-page-tournoi-5v5-ergonomie — CA2, CA3, CA4, R5.
+  it("CA2 : Samedi → seuls les matchs du samedi (12 par poule), titre « … · suite dimanche »", () => {
+    avecFormuleLocale();
+    renderPage();
+    // Aucun résultat, focus = premier match (samedi).
+    expect(screen.getByRole("button", { name: "Samedi" })).toHaveAttribute("aria-pressed", "true");
+    expect(titresSections()).toEqual(["Phase de poules — Samedi · suite dimanche"]);
+    for (const id of [FL.POULE_A, FL.POULE_B]) {
+      expect(screen.getByTestId(`groupe-${id}`).querySelectorAll("div.cursor-pointer")).toHaveLength(12);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Dimanche" }));
+    expect(screen.getByTestId(`groupe-${FL.POULE_A}`).querySelectorAll("div.cursor-pointer")).toHaveLength(3);
+  });
+
+  it("CA3 : Dimanche + Toutes → « Demi-finales et classement » avant « Finales »", () => {
+    avecFormuleLocale({ samediJoue: true, finalesSeparees: true });
+    renderPage();
+    fireEvent.click(within(screen.getByTestId("badges-phases")).getByRole("button", { name: "Toutes" }));
+    expect(titresSections()).toEqual([
+      "Phase de poules — Dimanche",
+      "Demi-finales et classement — Dimanche",
+      "Finales — Dimanche",
+    ]);
+    expect(badgesPhases().map((b) => b.textContent)).toEqual(["Toutes", "Phase de poules", "Demi-finales et classement", "Finales"]);
+    const ids = screen.getAllByTestId(/^phase-\d+$/).map((s) => s.getAttribute("data-testid"));
+    expect(ids.indexOf(`phase-${FL_SEPAREES.PHASE_DEMIS}`)).toBeLessThan(ids.indexOf(`phase-${FL_SEPAREES.PHASE_FINALES}`));
+  });
+
+  it("CA4 : avant tout résultat, aucun classement de poule n'affiche « 1 » pour plus d'une équipe ; mention affichée", () => {
+    avecFormuleLocale();
+    renderPage();
+    for (const id of [FL.POULE_A, FL.POULE_B]) {
+      const table = screen.getByTestId(`groupe-classement-${id}`);
+      const rangs = within(table).getAllByRole("row").slice(1).map((r) => r.firstElementChild!.textContent);
+      expect(rangs).toHaveLength(6);
+      expect(rangs.filter((r) => r === "1").length).toBeLessThanOrEqual(1);
+      expect(within(table).getByTestId("classement-vierge-mention")).toHaveTextContent("Classement après le premier match");
+    }
+  });
+
+  it("CA4 : après les matchs du samedi, rangs du back et plus de mention", () => {
+    avecFormuleLocale({ samediJoue: true });
+    renderPage();
+    const table = screen.getByTestId(`groupe-classement-${FL.POULE_A}`);
+    expect(within(table).getAllByRole("row").slice(1).map((r) => r.firstElementChild!.textContent)).toEqual(["1", "2", "3", "4", "5", "6"]);
+    expect(screen.queryByTestId("classement-vierge-mention")).not.toBeInTheDocument();
+  });
+
+  it("R5 : rangées libellées « Jour : » et « Phase : »", () => {
+    avecFormuleLocale({ samediJoue: true });
+    renderPage();
+    expect(screen.getByRole("group", { name: "Jour" }).textContent).toBe("Jour :SamediDimanche");
+    expect(screen.getByRole("group", { name: "Phase" }).textContent).toBe("Phase :ToutesPhase de poulesPhase finale");
+  });
+
+  it("édition à un seul jour 5v5 : pas de filtre par jour", () => {
+    const st = structureGraphe();
+    mockStructure = { ...st, competitions: [{ ...st.competitions[0], jours: ["J1"] }] };
+    renderPage();
+    fireEvent.click(within(screen.getByTestId("badges-phases")).getByRole("button", { name: "Toutes" }));
+    expect(titresSections()).toEqual(["Phase de poules — Samedi", "Tableau final — Dimanche"]);
   });
 
   it("bloc momentum conservé", () => {
@@ -233,11 +342,22 @@ describe("Tournament5v5Page — choix du rendu (A7)", () => {
     expect(screen.queryByTestId("competition-absente")).not.toBeInTheDocument();
   });
 
-  it("édition sans 5v5 → état vide « Pas de tournoi 5v5 »", () => {
+  // Spec ux-pages-et-liens-selon-formule A2 : la garde a quitté la page pour le routeur.
+  it("édition sans 5v5 → état vide « Pas de tournoi 5v5 » via la garde SiCompetition", () => {
     mockStructure = { ...structureGraphe(), competitions: [] };
     mockMatches = [];
-    renderPage();
-    expect(screen.getByTestId("competition-absente")).toHaveTextContent("Pas de tournoi 5v5");
+    render(
+      <MemoryRouter>
+        <SiCompetition type="5v5">
+          <Tournament5v5Page />
+        </SiCompetition>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("competition-absente")).toHaveTextContent("Pas de tournoi 5v5 dans cette édition");
+  });
+
+  it("la page seule ne porte plus de garde inline (source unique : SiCompetition)", () => {
+    expect(sourcePage).not.toMatch(/CompetitionAbsente/);
   });
 });
 

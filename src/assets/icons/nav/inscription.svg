@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Inscription">
+  <rect x="6" y="12" width="52" height="40" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
+  <rect x="20" y="16" width="24" height="32" rx="4" fill="#c0c0c0" />
+  <rect x="26" y="14" width="12" height="6" rx="2" fill="#0f172a" stroke="#c0c0c0" stroke-width="2" />
+  <path d="M25 33l5 5 9-10" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

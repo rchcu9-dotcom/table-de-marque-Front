@@ -42,6 +42,14 @@ vi.mock("../../hooks/useChallengeGardienJ3", () => ({
 vi.mock("../../hooks/useTeams", () => ({
   useTeams: () => ({ data: mockTeams, isLoading: false, isError: false }),
 }));
+vi.mock("../../hooks/useStructureTournoi", async () => {
+  const { useStructureTournoi2026 } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useStructureTournoi: useStructureTournoi2026 };
+});
+vi.mock("../../hooks/useCreneauxActivitePublics", async () => {
+  const { useAucunCreneauPublic } = await import("../../utils/__tests__/structure2026.fixture");
+  return { useCreneauxActivitePublics: useAucunCreneauPublic };
+});
 vi.mock("../../providers/SelectedTeamProvider", () => ({
   useSelectedTeam: () => ({ selectedTeam: null }),
 }));

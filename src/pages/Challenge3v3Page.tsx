@@ -97,7 +97,7 @@ function Logo({ name, url, size = 32 }: { name: string; url?: string | null; siz
 
 function StatusBadge({ status }: { status: Match["status"] }) {
   const map: Record<Match["status"], string> = {
-    ongoing: "En cours",
+    ongoing: "En direct",
     planned: "À venir",
     finished: "Terminé",
     deleted: "Annulé",

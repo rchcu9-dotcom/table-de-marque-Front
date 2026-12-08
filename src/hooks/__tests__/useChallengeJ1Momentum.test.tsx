@@ -27,4 +27,13 @@ describe("useChallengeJ1Momentum", () => {
       }),
     );
   });
+
+  // Spec ux-accueil-blocs-selon-formule R2 : appel conditionnel depuis l'accueil.
+  it("est activé par défaut et désactivable via { enabled: false }", () => {
+    renderHook(() => useChallengeJ1Momentum());
+    expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true }));
+
+    renderHook(() => useChallengeJ1Momentum({ enabled: false }));
+    expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  });
 });

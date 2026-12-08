@@ -111,7 +111,7 @@ export default function ChallengeFinaleCombiPage() {
                               {a.equipeLogoUrl || equipe?.logoUrl ? (
                                 <img
                                   src={(a.equipeLogoUrl as string) || (equipe?.logoUrl as string)}
-                                  alt={a.equipeName || equipe?.name || "Equipe"}
+                                  alt={a.equipeName || equipe?.name || "Équipe"}
                                   className="h-6 w-6 rounded-full object-cover"
                                 />
                               ) : null}

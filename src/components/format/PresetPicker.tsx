@@ -62,7 +62,7 @@ export default function PresetPicker({ modifieManuellement, onGenerer, isLoading
         </div>
 
         <div>
-          <label className="block text-xs text-slate-400 mb-1">Equipes / poule</label>
+          <label className="block text-xs text-slate-400 mb-1">Équipes / poule</label>
           <input
             type="number"
             min={2}

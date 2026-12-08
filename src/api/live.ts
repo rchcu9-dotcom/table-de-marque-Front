@@ -12,7 +12,8 @@ export type LiveMode = "live" | "fallback";
 export type LiveStatus = {
   isLive: boolean;
   mode?: LiveMode;
-  channelUrl?: string;
+  /** null / absent : aucune chaîne configurée côté back → lien YouTube masqué. */
+  channelUrl?: string | null;
   liveVideoId?: string | null;
   liveEmbedUrl?: string | null;
   fallbackVideoId?: string;

@@ -76,23 +76,32 @@ test.describe("Table de marque — accès organisateur et ouverture directe", ()
     await expect(page.getByTestId("fil-carte-29")).toHaveAttribute("data-role", "ancre", { timeout: 15_000 });
   });
 
-  test("mobile 360 px : l'onglet « Table » de la barre du bas est atteignable, sans débordement de la page", async ({ page }) => {
+  // Spec ux-nav-onglets-debordement-vers-plus, CA3 : à 360 px la barre du bas ne défile plus ;
+  // « Table de marque » (comme Admin) passe dans « Plus » et y reste atteignable.
+  test("mobile 360 px : « Table de marque » est dans « Plus », la barre du bas ne défile pas, la page ne déborde pas", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     mock = await startMockTdm(MOCK_PORT, { role: "ORGANISATEUR" });
     await connecter(page);
     await page.goto("/");
 
-    const onglet = ongletTable(page);
-    await expect(onglet).toBeAttached({ timeout: 15_000 });
-    const barre = page.locator("nav", { has: onglet });
-    await expect(barre).toHaveCSS("overflow-x", "auto");
+    const barre = page.getByTestId("nav-bas");
+    const plus = page.getByTestId("nav-bas-plus");
+    await expect(plus).toBeVisible({ timeout: 15_000 });
+    await expect(barre).not.toHaveCSS("overflow-x", "auto");
+    await expect(barre.getByRole("button", { name: "Table de marque" })).toHaveCount(0);
+    expect(await barre.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
     await pasDeDebordement(page);
 
-    await onglet.scrollIntoViewIfNeeded();
-    await expect(onglet).toBeInViewport();
-    await onglet.click();
+    await plus.click();
+    const entree = page.getByTestId("feuille-plus").getByTestId("menu-plus-item-table-de-marque");
+    await expect(entree).toBeInViewport();
+    await entree.click();
 
+    await expect(page).toHaveURL(/\/table-de-marque$/);
     await expect(page.getByTestId("fil-carte-29")).toHaveAttribute("data-role", "ancre", { timeout: 15_000 });
+    // CA5 : la page courante est dans « Plus » → l'onglet « Plus » est actif.
+    await expect(plus).toHaveAttribute("data-actif", "true");
+    await expect(plus).toHaveAttribute("aria-label", "Plus, page actuelle : Table de marque");
     await pasDeDebordement(page);
   });
 

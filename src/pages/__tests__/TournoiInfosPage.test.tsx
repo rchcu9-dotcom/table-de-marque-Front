@@ -21,6 +21,12 @@ const STATIC_INFO: PresentationStaticInfo = {
 let mockStaticInfo: PresentationStaticInfo = STATIC_INFO;
 let mockLieuUrl = "";
 
+// Structure du tournoi (bloc Programme, spec ux-infos-coherence-avec-formule) : absente ici,
+// la page doit se comporter comme avant. Couvert par *.programme.test.tsx.
+vi.mock("../../hooks/useStructureTournoi", () => ({
+  useStructureTournoi: () => ({ data: undefined, isLoading: false, isError: false }),
+}));
+
 vi.mock("../../hooks/usePresentation", () => ({
   usePresentation: () => mockPresentation,
 }));

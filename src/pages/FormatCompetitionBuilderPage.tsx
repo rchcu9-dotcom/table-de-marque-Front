@@ -252,7 +252,7 @@ export default function FormatCompetitionBuilderPage() {
             }
             onSupprimerGroupe={(groupeId) => supprimerGroupe.mutate(groupeId)}
             onAjouterPlace={(groupeId) => {
-              const label = window.prompt('Nom du participant (ex : Equipe A)');
+              const label = window.prompt('Nom du participant (ex : Équipe A)');
               if (label) {
                 ajouterPlace.mutate({ groupeId, aliasLabel: label });
               }

@@ -5,7 +5,12 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import MatchDetailPage from "../MatchDetailPage";
 import type { Match } from "../../api/match";
 import type { ClassementGroupe, StructureTournoi } from "../../api/tournoi";
-import { classementsGraphe, matchsGraphe, structureGraphe } from "../../utils/__tests__/tournoi5v5.fixture";
+import {
+  classementsGraphe,
+  matchsGraphe,
+  structure2026Legacy,
+  structureGraphe,
+} from "../../utils/__tests__/tournoi5v5.fixture";
 
 const baseMatch: Match = {
   id: "1",
@@ -158,12 +163,15 @@ vi.mock("../../hooks/useClassement", () => ({
     isLoading: false,
     isError: false,
   }),
-  useJ3FinalSquares: () => ({
-    data: mockJ3Squares,
-    isLoading: false,
-    isError: false,
-  }),
+  // R6 (spec ux-pages-et-liens-selon-formule) : la page ne demande les carrés J3 qu'en legacy.
+  useJ3FinalSquares: (options?: { enabled?: boolean }) => {
+    useJ3FinalSquaresSpy(options);
+    return options?.enabled === false
+      ? { data: undefined, isLoading: false, isError: false }
+      : { data: mockJ3Squares, isLoading: false, isError: false };
+  },
 }));
+const useJ3FinalSquaresSpy = vi.fn();
 
 // Spec tournoi-5v5-selon-formule-sportive (A12) : par défaut, aucune structure → chemin legacy.
 let mockStructure: StructureTournoi | undefined = undefined;
@@ -223,6 +231,8 @@ describe("MatchDetailPage", () => {
   });
 
   it("utilise le contexte J3 pour le classement, le slider et les resumes 5v5", () => {
+    // R6 : contexte « carrés J3 » réservé à l'archive 2026 (phases legacy du back).
+    mockStructure = structure2026Legacy();
     mockMatch = {
       ...mockMatch,
       competitionType: "5v5",
@@ -258,6 +268,7 @@ describe("MatchDetailPage", () => {
   });
 
   it("retombe sur le carré J3 via les équipes si le match n'est pas retrouvé par id", () => {
+    mockStructure = structure2026Legacy();
     mockMatch = {
       ...mockMatch,
       id: "999",
@@ -288,6 +299,80 @@ describe("MatchDetailPage", () => {
     expect(screen.getByTestId("poule-slider-card-4")).toBeInTheDocument();
     expect(screen.getByTestId("poule-slider-card-5")).toBeInTheDocument();
     expect(screen.getByTestId("summary-card-5")).toBeInTheDocument();
+  });
+});
+
+describe("MatchDetailPage — héritage 2026 « J3 = carrés finaux » (spec ux-pages-et-liens-selon-formule R6)", () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: vi.fn(), writable: true });
+  });
+
+  const matchJ3SansGroupe = (): Match => ({
+    ...baseMatch,
+    competitionType: "5v5",
+    jour: "J3",
+    pouleCode: "A",
+    pouleName: "Poule A",
+    groupeId: null,
+  });
+
+  beforeEach(() => {
+    mockRole = null;
+    mockClassementsGroupes = [];
+    useJ3FinalSquaresSpy.mockClear();
+    mockMatch = matchJ3SansGroupe();
+    mockAllMatches = baseAllMatches.map((m) => ({ ...m, competitionType: "5v5", jour: "J3" }));
+  });
+
+  function renderPage() {
+    return render(
+      <MemoryRouter initialEntries={["/matches/1"]}>
+        <Routes>
+          <Route path="/matches/:id" element={<MatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("édition à graphe, match 5v5 J3 sans groupe : pas de libellé de carré, carrés J3 non demandés", () => {
+    mockStructure = structureGraphe({ jours4: true });
+    renderPage();
+
+    expect(screen.queryByText(/Carré Or 1/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Matchs du carré/i)).not.toBeInTheDocument();
+    expect(useJ3FinalSquaresSpy).toHaveBeenCalled();
+    for (const [options] of useJ3FinalSquaresSpy.mock.calls) {
+      expect(options).toEqual({ enabled: false });
+    }
+    // Contexte de poule conservé.
+    expect(screen.getByTestId("classement-section")).toBeInTheDocument();
+  });
+
+  it("structure non chargée : comportement non-legacy (pas de carré, pas de requête J3)", () => {
+    mockStructure = undefined;
+    renderPage();
+
+    expect(screen.queryByText(/Matchs du carré/i)).not.toBeInTheDocument();
+    for (const [options] of useJ3FinalSquaresSpy.mock.calls) {
+      expect(options).toEqual({ enabled: false });
+    }
+  });
+
+  it("archive 2026 (phases legacy) : carrés J3 demandés et contexte de carré affiché", () => {
+    mockStructure = structure2026Legacy();
+    renderPage();
+
+    expect(useJ3FinalSquaresSpy).toHaveBeenLastCalledWith({ enabled: true });
+    expect(screen.getByText(/Matchs du carré I - Carré Or 1/i)).toBeInTheDocument();
+  });
+
+  it("archive 2026, match J2 : pas de contexte de carré ni de requête J3", () => {
+    mockStructure = structure2026Legacy();
+    mockMatch = { ...matchJ3SansGroupe(), jour: "J2" };
+    renderPage();
+
+    expect(useJ3FinalSquaresSpy).toHaveBeenLastCalledWith({ enabled: false });
+    expect(screen.queryByText(/Matchs du carré/i)).not.toBeInTheDocument();
   });
 });
 
@@ -431,5 +516,165 @@ describe("MatchDetailPage — match rattaché à un groupe du graphe (A12)", () 
     expect(screen.queryByText("Classement du groupe")).not.toBeInTheDocument();
     expect(screen.getByText(/Pts/i)).toBeInTheDocument();
     expect(useClassementsGroupesSpy).toHaveBeenCalledWith({ enabled: false });
+  });
+});
+
+// Spec ux-libelles-placeholders-groupes-statuts — R1, R2, R4, R5, R6 (Arch D8).
+describe("MatchDetailPage — libellés, pastilles et grilles par équipe", () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: vi.fn(), writable: true });
+  });
+
+  beforeEach(() => {
+    mockRole = null;
+    mockStructure = structureGraphe();
+    mockClassementsGroupes = classementsGraphe();
+    mockAllMatches = matchsGraphe();
+  });
+
+  function renderMatch(id: string) {
+    mockMatch = mockAllMatches.find((m) => m.id === id)!;
+    return render(
+      <MemoryRouter initialEntries={[`/matches/${id}`]}>
+        <Routes>
+          <Route path="/matches/:id" element={<MatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("R6 : une grille titrée par équipe (« Matchs de Rennes », « Matchs de Nantes »)", () => {
+    renderMatch("1");
+    expect(within(screen.getByTestId("summary-grid-teamA")).getByTestId("summary-grid-titre")).toHaveTextContent("Matchs de Rennes");
+    expect(within(screen.getByTestId("summary-grid-teamB")).getByTestId("summary-grid-titre")).toHaveTextContent("Matchs de Nantes");
+  });
+
+  it("R6 : parcours sur deux jours → jour abrégé + heure sur les vignettes planifiées", () => {
+    mockAllMatches = matchsGraphe({ resolus: true });
+    renderMatch("1");
+    const grilleRennes = screen.getByTestId("summary-grid-teamA");
+    // Match 1 (samedi) terminé : score ; demi 11 (dimanche 10:00 Paris) planifiée : « Dim. 10:00 ».
+    expect(within(grilleRennes).getByTestId("summary-heure-11")).toHaveTextContent("Dim. 10:00");
+  });
+
+  it("R6 : deux équipes à déterminer → aucune grille ni carte vide", () => {
+    renderMatch("11");
+    expect(screen.queryByTestId("summary-section")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("summary-grid-teamA")).not.toBeInTheDocument();
+  });
+
+  it("R2 : en-tête d'un match non résolu → pastilles neutres, pas d'initiales", () => {
+    renderMatch("14");
+    expect(screen.getAllByTestId("pastille-attente").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Perdant Demi 1").length).toBeGreaterThan(0);
+  });
+
+  it("R1 : libellés d'attente au format d'avant la spec nettoyés dans l'en-tête", () => {
+    mockAllMatches = matchsGraphe().map((m) => (m.id === "14" ? { ...m, teamA: "Perdant Groupe Demi 1", teamB: "Perdant Groupe Demi 2" } : m));
+    const { container } = renderMatch("14");
+    expect(screen.getAllByText("Perdant Demi 1").length).toBeGreaterThan(0);
+    expect(container.textContent).not.toMatch(/Groupe Demi/);
+  });
+
+  it("R4 : titre d'un groupe à match unique selon la nature (« Demi 1 » → « Demi-finale 1 »)", () => {
+    renderMatch("11");
+    const section = screen.getByTestId("classement-section");
+    expect(within(section).getByText("Demi-finale 1")).toBeInTheDocument();
+  });
+
+  it("R5 : match en cours → « En direct », jamais « En cours »", () => {
+    mockAllMatches = matchsGraphe().map((m) => (m.id === "1" ? { ...m, status: "ongoing" as const, scoreA: 1, scoreB: 0 } : m));
+    renderMatch("1");
+    expect(screen.getAllByText("En direct").length).toBeGreaterThan(0);
+    expect(screen.queryByText("En cours")).not.toBeInTheDocument();
+  });
+
+  it("libellés de colonnes accentués : « Équipe »", () => {
+    renderMatch("1");
+    expect(within(screen.getByTestId("classement-section")).getByText("Équipe")).toBeInTheDocument();
+  });
+});
+
+// Spec ux-dates-heures-multi-jours — R2 (en-tête de fiche match), CA3 (jamais de secondes).
+describe("MatchDetailPage — date de l'en-tête", () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: vi.fn(), writable: true });
+  });
+
+  function renderDetail(id: string) {
+    return render(
+      <MemoryRouter initialEntries={[`/matches/${id}`]}>
+        <Routes>
+          <Route path="/matches/:id" element={<MatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("avec la structure : « Samedi 15 mai · 10:00 » (jour de structure.jours, heure de Paris)", () => {
+    mockRole = null;
+    mockStructure = structureGraphe();
+    mockClassementsGroupes = classementsGraphe();
+    mockAllMatches = matchsGraphe();
+    mockMatch = mockAllMatches.find((m) => m.id === "1")!;
+
+    renderDetail("1");
+
+    expect(screen.getByTestId("match-detail-date")).toHaveTextContent("Samedi 15 mai · 10:00");
+    expect(document.body.textContent).not.toMatch(/\d{2}:\d{2}:\d{2}/);
+  });
+
+  it("sans structure (archive) : jour de semaine calculé, toujours sans secondes", () => {
+    mockRole = null;
+    mockStructure = undefined;
+    mockClassementsGroupes = [];
+    mockAllMatches = baseAllMatches.map((m) => ({ ...m }));
+    mockMatch = { ...baseMatch };
+
+    renderDetail("1");
+
+    expect(screen.getByTestId("match-detail-date")).toHaveTextContent("Samedi 29 novembre · 09:00");
+    expect(screen.getByTestId("match-detail-date").textContent).not.toMatch(/\d{2}:\d{2}:\d{2}|29\/11\/2025/);
+  });
+});
+
+// Spec ux-etats-vides-et-microcopie — D7 : fiche d'un match planifié, « À venir » une seule fois.
+describe("MatchDetailPage — statut « À venir » (D7)", () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: vi.fn(), writable: true });
+  });
+
+  beforeEach(() => {
+    mockRole = null;
+    mockStructure = undefined;
+    mockClassementsGroupes = [];
+    mockMatch = { ...baseMatch, status: "planned", scoreA: null, scoreB: null };
+    mockAllMatches = [
+      { ...mockMatch },
+      ...Array.from({ length: 10 }, (_, i) => ({
+        ...baseMatch,
+        id: String(100 + i),
+        date: `2025-11-29T${String(9 + i).padStart(2, "0")}:00:00.000Z`,
+        teamA: "Paris",
+        teamB: "Lyon",
+        status: "planned" as const,
+        scoreA: null,
+        scoreB: null,
+      })),
+    ];
+  });
+
+  it("affiche « À venir » (accentué) une seule fois, jamais « A venir »", () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/matches/1"]}>
+        <Routes>
+          <Route path="/matches/:id" element={<MatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getAllByText("À venir")).toHaveLength(1);
+    expect(container.textContent).not.toMatch(/A venir/);
+    expect((container.textContent ?? "").match(/venir/g)).toHaveLength(1);
   });
 });

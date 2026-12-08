@@ -177,3 +177,80 @@ test.describe("Violations du planning — groupes, sélection et Gantt", () => {
     await expect(gantt(page).locator("rect[data-violation='avertissement']")).toHaveCount(0);
   });
 });
+
+// Passe UX 2026-12-06, lot B (spec planning-repas-j2-conflits-phases-finales R1) : le repas d'une
+// équipe de poule A peut tomber pendant un match de classement encore à placeholder.
+test.describe("Violations du planning — conflit possible selon classement", () => {
+  let mock: MockBackHandle;
+
+  test.afterEach(async () => {
+    await mock.close();
+  });
+
+  const MSG_CONFLIT =
+    "Les Ours — J2 : Repas (12:40–13:20) peut tomber pendant un match selon le classement : match n°113 (12:28), match n°114 (13:01)";
+  const PLACE = (rang: number): [string, string] => [`placeholder:groupe-1-rang-${rang}`, `${rang}e Poule A`];
+  const CONFLIT: ViolationPlanning = {
+    id: "CONFLIT_POSSIBLE:real:3:a:3:real:3",
+    type: "CONFLIT_POSSIBLE",
+    gravite: "avertissement",
+    jour: 2,
+    equipe: { ref: "real:3", nom: "Les Ours" },
+    elements: [
+      { kind: "activite", activiteId: 10, label: "Repas", creneauId: 3, equipeRef: "real:3", debut: "2027-05-30T10:40:00.000Z", fin: "2027-05-30T11:20:00.000Z" },
+      { kind: "match", numMatch: 113, debut: "2027-05-30T10:28:00.000Z", fin: "2027-05-30T11:01:00.000Z", patinoire: 1 },
+      { kind: "match", numMatch: 114, debut: "2027-05-30T11:01:00.000Z", fin: "2027-05-30T11:34:00.000Z", patinoire: 1 },
+    ],
+    exigeMin: null,
+    constateMin: 21,
+    manqueMin: null,
+    message: MSG_CONFLIT,
+  };
+  const SIMULATION_CONFLIT: Partial<SimulationResult> = {
+    ...SIMULATION,
+    id: "sim-conflit",
+    matches: [
+      match(1, 1, AIGLES, LOUPS, "2027-05-29T11:00:00.000Z"),
+      match(113, 2, PLACE(3), PLACE(4), "2027-05-30T10:28:00.000Z"),
+      match(114, 2, PLACE(5), PLACE(6), "2027-05-30T11:01:00.000Z"),
+    ],
+    activites: [
+      SIMULATION.activites![0],
+      { creneauId: 3, activiteId: 10, activiteLabel: "Repas", equipeRef: "real:3", equipeNom: "Les Ours", debut: "2027-05-30T10:40:00.000Z", fin: "2027-05-30T11:20:00.000Z" },
+    ],
+    violations: [MSG_DELAI, MSG_CONFLIT],
+    violationsDetail: [VIOLATIONS[0], CONFLIT],
+  };
+
+  test("groupe « Conflits possibles selon classement » en avertissement, après les délais ; clic → Gantt sur J2", async ({ page }) => {
+    mock = await startMockBack(MOCK_PORT, { organisateur: true, editionEtape: "INSCRIPTIONS_OUVERTES", simulation: SIMULATION_CONFLIT });
+    await page.addInitScript((token) => {
+      localStorage.setItem("auth_token", token);
+    }, fakeJwt("organisateur-1"));
+    await page.goto("/admin/planning/simulation");
+    await page.getByRole("button", { name: "Simuler" }).click();
+
+    const groupes = page.locator("section[data-type]");
+    await expect(groupes).toHaveCount(2);
+    await expect(groupes.nth(0)).toHaveAttribute("data-type", "DELAI");
+    await expect(groupes.nth(1)).toHaveAttribute("data-type", "CONFLIT_POSSIBLE");
+    const entete = page.getByRole("button", { name: /Conflits possibles selon classement \(1\)/ });
+    await expect(entete).toBeVisible();
+    if ((await entete.getAttribute("aria-expanded")) === "false") await entete.click();
+
+    const ligne = page.getByRole("button", { name: MSG_CONFLIT, exact: true });
+    await expect(ligne).toHaveAttribute("data-gravite", "avertissement");
+    await expect(page.locator("[data-gravite='bloquante']")).toHaveCount(0);
+
+    await ligne.click();
+    await expect(jour(page, 2)).toHaveAttribute("aria-pressed", "true");
+    const cles = await gantt(page)
+      .locator("rect[data-surbrillance='true']")
+      .evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute("data-cle")))].sort());
+    expect(cles).toEqual(["a:3:real:3", "m:113", "m:114"]);
+  });
+
+  const gantt = (page: Page) => page.getByRole("img", { name: "Gantt du planning simulé" });
+  const jour = (page: Page, n: number) =>
+    page.getByRole("group", { name: "Jour affiché" }).getByRole("button", { name: new RegExp(`^J${n}`) });
+});

@@ -41,6 +41,20 @@ export function jourDeDate(s: StructureTournoi | null | undefined, iso: string):
   return s.jours.find((j) => j.date === date)?.code ?? null;
 }
 
+/**
+ * Jour affiché par défaut (R4, spec ux-dates-heures-multi-jours) : celui d'aujourd'hui
+ * (Paris), sinon le dernier si le tournoi est passé, sinon le premier.
+ */
+export function jourParDefaut(s: StructureTournoi | null | undefined, maintenant: Date): string | null {
+  const jours = s?.jours ?? [];
+  if (jours.length === 0) return null;
+  const aujourdhui = tournamentDateKey(maintenant);
+  const duJour = jours.find((j) => j.date === aujourdhui);
+  if (duJour) return duJour.code;
+  const dernier = jours[jours.length - 1];
+  return aujourdhui > dernier.date ? dernier.code : jours[0].code;
+}
+
 /** Libellé d'un code jour (« Samedi »), le code lui-même s'il est inconnu. */
 export function libelleJour(s: StructureTournoi | null | undefined, code: string): string {
   return s?.jours.find((j) => j.code === code)?.libelle ?? code;
@@ -48,6 +62,31 @@ export function libelleJour(s: StructureTournoi | null | undefined, code: string
 
 export function aCompetition(s: StructureTournoi | null | undefined, type: TypeCompetition): boolean {
   return !!s?.competitions.some((c) => c.type === type);
+}
+
+/** Contenu conditionné par la formule (spec ux-pages-et-liens-selon-formule, Arch A1). */
+export type ContenuFormule = TypeCompetition | "challenge";
+
+/**
+ * Vrai si la formule contient ce contenu : compétition avec matchs, ou activité challenge
+ * planifiée. Faux tant que la structure est absente. Source unique du menu et des gardes de page.
+ */
+export function aContenu(s: StructureTournoi | null | undefined, c: ContenuFormule): boolean {
+  if (c === "challenge") return s?.challenge === true;
+  return aCompetition(s, c);
+}
+
+/**
+ * Édition sans graphe de phases (archive 2026) : seule à garder les chemins « J3 = carrés
+ * finaux » (spec ux-pages-et-liens-selon-formule R6, Arch A6). Faux tant que la structure
+ * n'est pas chargée.
+ *
+ * Le back (`phasesLegacy()`) expose l'archive 2026 avec des phases à ids négatifs, qui ne
+ * sont pas des lignes du graphe ; `phases: []` signifie « ni graphe ni archive » (pas de
+ * carrés 2026 à afficher). D'où : au moins une phase, et aucune issue du graphe (id > 0).
+ */
+export function estEditionLegacy(s: StructureTournoi | null | undefined): boolean {
+  return !!s && s.phases.length > 0 && s.phases.every((p) => p.id < 0);
 }
 
 export function joursCompetition(s: StructureTournoi | null | undefined, type: TypeCompetition): string[] {
@@ -60,39 +99,43 @@ export function dureeMatchMin(s: StructureTournoi | null | undefined, type: Type
   return type === "3v3" ? 30 : 27;
 }
 
-/** D12 : palette fixe de 8 couleurs, attribuées par rang d'id parmi les activités. */
-export const PALETTE_ACTIVITES = [
-  "bg-amber-500",
-  "bg-sky-500",
-  "bg-fuchsia-500",
-  "bg-lime-500",
-  "bg-rose-500",
-  "bg-cyan-500",
-  "bg-orange-500",
-  "bg-violet-500",
-] as const;
+/**
+ * Teinte = classe Tailwind littérale (repérée par le JIT) et son équivalent hexadécimal,
+ * pour la liste (classes) et le calendrier SVG (hex). Source unique des couleurs du planning
+ * (spec ux-planning-calendaire-et-timeline R2, Arch synthèse A1).
+ */
+export type Teinte = { classe: string; hex: string };
 
-export const COULEUR_MATCH: Record<TypeCompetition, string> = {
-  "5v5": "bg-emerald-600",
-  "3v3": "bg-indigo-500",
+export const TEINTE_MATCH: Readonly<Record<TypeCompetition, Teinte>> = {
+  "5v5": { classe: "bg-emerald-600", hex: "#059669" },
+  "3v3": { classe: "bg-indigo-500", hex: "#6366f1" },
 };
 
-/** Mêmes teintes en hexadécimal, pour le calendrier SVG. */
-export const PALETTE_ACTIVITES_HEX = [
-  "#f59e0b",
-  "#0ea5e9",
-  "#d946ef",
-  "#84cc16",
-  "#f43f5e",
-  "#06b6d4",
-  "#f97316",
-  "#8b5cf6",
-] as const;
+/**
+ * D12 : palette des activités, attribuée par rang d'id. Exclut les verts et les
+ * indigo/violets des matchs (R2) : lime et violet retirés.
+ */
+export const TEINTES_ACTIVITES: readonly Teinte[] = [
+  { classe: "bg-amber-500", hex: "#f59e0b" },
+  { classe: "bg-sky-500", hex: "#0ea5e9" },
+  { classe: "bg-fuchsia-500", hex: "#d946ef" },
+  { classe: "bg-rose-500", hex: "#f43f5e" },
+  { classe: "bg-orange-500", hex: "#f97316" },
+  { classe: "bg-stone-400", hex: "#a8a29e" },
+];
 
-export const COULEUR_MATCH_HEX: Record<TypeCompetition, string> = {
-  "5v5": "#3b82f6",
-  "3v3": "#a855f7",
+export const COULEUR_MATCH: Readonly<Record<TypeCompetition, string>> = {
+  "5v5": TEINTE_MATCH["5v5"].classe,
+  "3v3": TEINTE_MATCH["3v3"].classe,
 };
+
+export const COULEUR_MATCH_HEX: Readonly<Record<TypeCompetition, string>> = {
+  "5v5": TEINTE_MATCH["5v5"].hex,
+  "3v3": TEINTE_MATCH["3v3"].hex,
+};
+
+export const PALETTE_ACTIVITES: readonly string[] = TEINTES_ACTIVITES.map((t) => t.classe);
+export const PALETTE_ACTIVITES_HEX: readonly string[] = TEINTES_ACTIVITES.map((t) => t.hex);
 
 function rangActivite(s: StructureTournoi | null | undefined, activiteId: number): number {
   const ids = [...(s?.activites ?? [])].map((a) => a.id).sort((a, b) => a - b);

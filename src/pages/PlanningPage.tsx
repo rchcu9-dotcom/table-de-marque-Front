@@ -19,10 +19,12 @@ import {
   badgesActifsParDefaut,
   badgesType,
   couleurActivite,
+  estEditionLegacy,
   type CleBadge,
 } from "../utils/structureTournoi";
 import { filtrerPlanning, fusionnerPlanning } from "../utils/planningItems";
 import CarteActivite from "../components/planning/CarteActivite";
+import BadgesTypePlanning from "../components/planning/BadgesTypePlanning";
 
 function normalize(value?: string | null) {
   return (value ?? "").trim().toLowerCase();
@@ -48,17 +50,20 @@ export default function PlanningPage() {
   const { data: matches } = useMatchesFiltered({ teamId: selectedTeam?.id });
   const { data: structure } = useStructureTournoi();
   const { data: creneaux } = useCreneauxActivitePublics();
-  const { data: j3Squares } = useJ3FinalSquares();
+  // Héritage 2026 (spec ux-pages-et-liens-selon-formule R6) : les carrés finaux J3 ne
+  // concernent que l'édition sans graphe de phases ; ailleurs, ni requête ni libellé de carré.
+  const legacy = estEditionLegacy(structure);
+  const { data: j3Squares } = useJ3FinalSquares({ enabled: legacy });
   const carreForMatch = React.useMemo(() => {
     const map = new Map<string, { dbCode: string; label: string }>();
-    if (!j3Squares) return map;
+    if (!legacy || !j3Squares) return map;
     for (const carre of j3Squares.carres) {
       for (const match of carre.matches) {
         map.set(match.id, { dbCode: carre.dbCode, label: carre.label });
       }
     }
     return map;
-  }, [j3Squares]);
+  }, [legacy, j3Squares]);
   const navigate = useNavigate();
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
@@ -234,40 +239,13 @@ export default function PlanningPage() {
               <input
                 className="rounded-md border border-slate-700 bg-slate-950 text-slate-100 px-2 py-1 text-sm"
                 type="text"
-                placeholder="Equipe, poule, activité..."
+                placeholder="Équipe, poule, activité..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1">
-              <div className="flex flex-wrap gap-2">
-                {badges.map((badge) => {
-                  const active = badgesActifs.has(badge.cle);
-                  return (
-                    <button
-                      key={badge.cle}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        const next = new Set(badgesActifs);
-                        if (next.has(badge.cle)) {
-                          next.delete(badge.cle);
-                        } else {
-                          next.add(badge.cle);
-                        }
-                        setBadgeFilter(next);
-                      }}
-                      className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                        active
-                          ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/60"
-                          : "bg-slate-800 text-slate-200 border-slate-600"
-                      }`}
-                    >
-                      {badge.libelle}
-                    </button>
-                  );
-                })}
-              </div>
+              <BadgesTypePlanning badges={badges} actifs={badgesActifs} onChange={setBadgeFilter} />
             </div>
             <div className="flex flex-col gap-1">
               <div className="flex flex-wrap gap-2">
@@ -412,8 +390,9 @@ export default function PlanningPage() {
                       ) : (
                         <span>
                           {(() => {
+                            // Héritage 2026 (R6) : carré J3 seulement en édition sans graphe.
                             const carre =
-                              m.jour === "J3" && m.competitionType === "5v5"
+                              legacy && m.jour === "J3" && m.competitionType === "5v5"
                                 ? carreForMatch.get(m.id)
                                 : undefined;
                             const code = carre?.dbCode ?? m.pouleCode;

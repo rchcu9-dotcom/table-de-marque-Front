@@ -5,13 +5,25 @@ import Spinner from "../components/ds/Spinner";
 import HexBadge from "../components/ds/HexBadge";
 import type { Match } from "../api/match";
 import { useMatches } from "../hooks/useMatches";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import HorizontalMatchSlider from "../components/collections/HorizontalMatchSlider";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { ACCUEIL_CRUMB } from "../components/navigation/breadcrumbItems";
-import { preparerRecherche } from "../utils/recherche";
+import FiltresMatchs from "../components/matches/FiltresMatchs";
+import { useStructureTournoi } from "../hooks/useStructureTournoi";
+import { useMaintenant } from "../hooks/useMaintenant";
+import { useFiltresMatchs } from "../hooks/useFiltresMatchs";
+import { compteARebours, formatCreneau, prochainMatchDans } from "../utils/formatCreneau";
+import { filtrerMatchs, optionsEquipes, optionsGroupes, optionsJours } from "../utils/filtresMatchs";
+import {
+  COULEUR_STATUT,
+  libelleEquipe,
+  libelleGroupeDuMatch,
+  libelleStatut,
+} from "../utils/libelles";
 
 type Props = {
+  /** Recherche initiale (si l'URL ne porte pas `q`) ; la recherche vit désormais dans la page. */
   searchQuery?: string;
   sort?: SortConfig<Match>;
   onSortChange?: (sort: SortConfig<Match>) => void;
@@ -72,18 +84,9 @@ export default function MatchListPage({
   searchQuery = "",
   sort,
 }: Props) {
-  const formatCountdown = React.useCallback((target: Date | null) => {
-    if (!target) return "";
-    const diffMs = target.getTime() - Date.now();
-    if (diffMs <= 0) return "quelques instants";
-    const totalMinutes = Math.floor(diffMs / 60000);
-    const days = Math.floor(totalMinutes / (60 * 24));
-    const hours = Math.floor((totalMinutes - days * 24 * 60) / 60);
-    const minutes = totalMinutes % 60;
-    if (days > 0) return `${days}j ${hours}h`;
-    if (hours > 0) return `${hours}h ${minutes}min`;
-    return `${Math.max(minutes, 1)}min`;
-  }, []);
+  // Spec ux-dates-heures-multi-jours : jours lus dans la structure, horloge rafraîchie.
+  const { data: structure } = useStructureTournoi();
+  const maintenant = useMaintenant();
 
   const {
     data: planningData,
@@ -92,8 +95,9 @@ export default function MatchListPage({
   } = useMatches();
   const navigate = useNavigate();
   const [allMatches, setAllMatches] = React.useState<Match[]>([]);
-  const [teamFilter, setTeamFilter] = React.useState<string>("all");
-  const [pouleFilter, setPouleFilter] = React.useState<string>("all");
+  // R2/R3 (spec ux-liste-matchs-mobile) : recherche et filtres dans la page, état dans l'URL.
+  const { filtres, modifier: modifierFiltres, reinitialiser: reinitialiserFiltres } =
+    useFiltresMatchs({ q: searchQuery });
   const navigateForMatch = React.useCallback(
     (match: Match) => {
       const isChallenge = (match.competitionType ?? "").toLowerCase() === "challenge";
@@ -125,56 +129,17 @@ export default function MatchListPage({
 
   const effectiveSort = sort ?? { key: "date", direction: "asc" as const };
 
-  const filteredMatches = React.useMemo<Match[]>(() => {
-    if (!allMatches) return [];
-    let base = allMatches;
+  const filteredMatches = React.useMemo<Match[]>(
+    () => filtrerMatchs(allMatches ?? [], structure, filtres),
+    [allMatches, structure, filtres],
+  );
 
-    if (teamFilter !== "all") {
-      const needle = teamFilter.toLowerCase();
-      base = base.filter(
-        (item) =>
-          item.teamA.toLowerCase() === needle || item.teamB.toLowerCase() === needle,
-      );
-    }
-
-    if (pouleFilter !== "all") {
-      base = base.filter((item) => {
-        const poule = (item.pouleName || item.pouleCode || "").toLowerCase();
-        return poule === pouleFilter;
-      });
-    }
-
-    const correspond = preparerRecherche(searchQuery);
-    if (!correspond) return base;
-    return base.filter((item) =>
-      correspond([
-        item.teamA,
-        item.teamB,
-        `${item.teamA} ${item.teamB}`,
-        item.id,
-        item.status,
-        new Date(item.date).toLocaleString(),
-      ]),
-    );
-  }, [allMatches, searchQuery, teamFilter, pouleFilter]);
-
-  const teamOptions = React.useMemo(() => {
-    const set = new Set<string>();
-    allMatches?.forEach((m) => {
-      if (m.teamA) set.add(m.teamA);
-      if (m.teamB) set.add(m.teamB);
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [allMatches]);
-
-  const pouleOptions = React.useMemo(() => {
-    const set = new Set<string>();
-    allMatches?.forEach((m) => {
-      const label = (m.pouleName || m.pouleCode || "").trim();
-      if (label) set.add(label);
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [allMatches]);
+  const joursOptions = React.useMemo(() => optionsJours(structure), [structure]);
+  const groupesOptions = React.useMemo(
+    () => optionsGroupes(structure, allMatches ?? []),
+    [structure, allMatches],
+  );
+  const equipesOptions = React.useMemo(() => optionsEquipes(allMatches ?? []), [allMatches]);
 
   const momentumMatchesSource = computeMomentum(allMatches);
   const momentumMatches = React.useMemo(
@@ -186,23 +151,27 @@ export default function MatchListPage({
   );
   const currentMomentumId =
     momentumMatches[Math.floor(momentumMatches.length / 2)]?.id;
+  // R6 (Arch D6) : « En direct » seulement pendant un match ; compte à rebours sinon.
   const momentumTitle = React.useMemo(() => {
-    if (!allMatches || allMatches.length === 0) return "Momentum";
+    if (!allMatches || allMatches.length === 0) return "Matchs";
     const anyOngoing = allMatches.some((m) => m.status === "ongoing");
     const allFinished = allMatches.every(
       (m) => m.status === "finished" || m.status === "deleted",
     );
+    const started = allMatches.some((m) => m.status === "finished");
     const nextPlannedDate =
       allMatches
         .filter((m) => m.status === "planned")
         .map((m) => new Date(m.date))
         .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
 
-    if (anyOngoing) return "En ce moment";
-    if (allFinished) return "Live terminé";
-    if (nextPlannedDate) return `Live dans ${formatCountdown(nextPlannedDate)}`;
-    return "Momentum";
-  }, [allMatches, formatCountdown]);
+    if (anyOngoing) return "En direct";
+    if (allFinished) return "Tournoi terminé";
+    if (nextPlannedDate) {
+      return started ? prochainMatchDans(nextPlannedDate, maintenant) : compteARebours(nextPlannedDate, maintenant);
+    }
+    return "Matchs";
+  }, [allMatches, maintenant]);
   const momentumBorderForStatus = (m: Match) => {
     if (m.status === "ongoing") return "!border-amber-300/70";
     if (m.status === "finished") return "!border-sky-400/70";
@@ -227,23 +196,29 @@ export default function MatchListPage({
 
         const logoSize = isMomentum ? 40 : 34;
 
-        const pouleLabel = item.pouleName || item.pouleCode;
+        // R4 (spec ux-libelles-placeholders-groupes-statuts) : libellé selon la nature du groupe.
+        const pouleLabel = libelleGroupeDuMatch(structure, item);
+        const nomA = libelleEquipe(item.teamA);
+        const nomB = libelleEquipe(item.teamB);
 
         return (
           <div
             data-testid={isMomentum ? `momentum-match-${item.id}` : `match-line-${item.id}`}
-            className={`flex w-full items-center justify-between gap-2 ${isMomentum ? "text-slate-100" : ""}`}
+            className={`flex w-full min-w-0 items-center justify-between gap-2 ${isMomentum ? "text-slate-100" : ""}`}
           >
-            <HexBadge name={item.teamA} imageUrl={item.teamALogo ?? undefined} size={logoSize} />
-            <div className="flex-1 leading-tight space-y-1">
+            <HexBadge name={nomA} imageUrl={item.teamALogo ?? undefined} size={logoSize} />
+            {/* R1 : `min-w-0` + `break-words` — un nom long passe à la ligne au lieu d'élargir la page. */}
+            <div className="flex-1 min-w-0 break-words leading-tight space-y-1">
               <div className="flex items-center justify-between text-[11px] uppercase tracking-wide text-slate-400">
-                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-200">
-                  {pouleLabel ? `Poule ${pouleLabel}` : "Poule ?"}
-                </span>
+                {pouleLabel && (
+                  <span className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-200" data-testid={`match-groupe-${item.id}`}>
+                    {pouleLabel}
+                  </span>
+                )}
               </div>
               <div className="text-sm font-semibold text-center">
                 <span className={winner === "A" ? "text-emerald-300 font-semibold" : "text-slate-100"}>
-                  {item.teamA}
+                  {nomA}
                 </span>{" "}
                 {hasScore ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-xs text-slate-100 mx-2">
@@ -255,11 +230,11 @@ export default function MatchListPage({
                   <span className="text-slate-500 mx-2">vs</span>
                 )}
                 <span className={winner === "B" ? "text-emerald-300 font-semibold" : "text-slate-100"}>
-                  {item.teamB}
+                  {nomB}
                 </span>
               </div>
             </div>
-            <HexBadge name={item.teamB} imageUrl={item.teamBLogo ?? undefined} size={logoSize} />
+            <HexBadge name={nomB} imageUrl={item.teamBLogo ?? undefined} size={logoSize} />
           </div>
         );
       },
@@ -272,7 +247,7 @@ export default function MatchListPage({
       render: (_value, item) => {
         if (!item.date) return "";
         const dateValue = new Date(item.date);
-        return Number.isNaN(dateValue.getTime()) ? "" : dateValue.toLocaleString();
+        return Number.isNaN(dateValue.getTime()) ? "" : formatCreneau(item.date, structure, "multi-jours");
       },
     },
     {
@@ -281,18 +256,8 @@ export default function MatchListPage({
       secondary: true,
       hideLabel: true,
       render: (_value, item) => {
-        const value = item.status;
-        const map: Record<
-          Match["status"],
-          { label: string; color: "success" | "muted" | "warning" | "default" | "info" }
-        > = {
-          planned: { label: "Planifie", color: "muted" },
-          ongoing: { label: "En cours", color: "warning" },
-          finished: { label: "Termine", color: "info" },
-          deleted: { label: "Supprime", color: "muted" },
-        };
-        const meta = map[value];
-        return <Badge color={meta.color}>{meta.label}</Badge>;
+        // R5 : table de statuts unique, accentuée.
+        return <Badge color={COULEUR_STATUT[item.status]}>{libelleStatut(item.status)}</Badge>;
       },
     },
   ];
@@ -302,8 +267,9 @@ export default function MatchListPage({
   }, []);
 
   const fields = renderFields(false);
+  const afficherListe = !isPlanningLoading && allMatches.length > 0;
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4">
       <Breadcrumbs items={[ACCUEIL_CRUMB, { label: "Matchs" }]} />
 
       {isPlanningLoading && (
@@ -324,7 +290,7 @@ export default function MatchListPage({
               {momentumTitle}
             </span>
           </div>
-          <div data-testid="momentum-list" className="pb-1">
+          <div data-testid="momentum-list" className="min-w-0 max-w-full pb-1">
             <HorizontalMatchSlider
               matches={momentumMatches}
               currentMatchId={currentMomentumId}
@@ -341,47 +307,41 @@ export default function MatchListPage({
         </div>
       )}
 
-      {filteredMatches && filteredMatches.length === 0 && !isPlanningLoading && (
+      {!isPlanningLoading && allMatches.length === 0 && (
         <div className="text-slate-400 text-sm">Aucun match.</div>
       )}
 
-      {filteredMatches && filteredMatches.length > 0 && !isPlanningLoading && (
-        <div className="space-y-2">
-          <div className="text-base font-semibold text-slate-100">Planning</div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm text-slate-400">
-              {filteredMatches.length} match{filteredMatches.length > 1 ? "s" : ""}
-            </div>
-
-            <div className="flex items-center gap-3 text-sm flex-wrap">
-              <select
-                value={teamFilter}
-                onChange={(e) => setTeamFilter(e.target.value)}
-                className="rounded-xl border border-slate-800 bg-slate-900 px-2 py-1 text-slate-100"
-              >
-                <option value="all">Les equipes</option>
-                {teamOptions.map((team) => (
-                  <option key={team} value={team.toLowerCase()}>
-                    {team}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={pouleFilter}
-                onChange={(e) => setPouleFilter(e.target.value)}
-                className="rounded-xl border border-slate-800 bg-slate-900 px-2 py-1 text-slate-100"
-              >
-                <option value="all">Les poules</option>
-                {pouleOptions.map((poule) => (
-                  <option key={poule} value={poule.toLowerCase()}>
-                    {poule}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {afficherListe && (
+        <div className="min-w-0 max-w-full space-y-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="text-base font-semibold text-slate-100">Planning</div>
+            {/* R5 / Arch D1 : /matches reste la liste des matchs ; la vue horaire complète est /planning. */}
+            <Link
+              to="/planning"
+              data-testid="lien-planning-complet"
+              className="text-sm text-sky-300 hover:text-sky-200 hover:underline"
+            >
+              Planning complet
+            </Link>
           </div>
-          <div data-testid="planning-list">
+
+          {/* Les filtres restent visibles même sans résultat : on doit pouvoir les défaire. */}
+          <FiltresMatchs
+            filtres={filtres}
+            jours={joursOptions}
+            groupes={groupesOptions}
+            equipes={equipesOptions}
+            total={filteredMatches.length}
+            onChange={modifierFiltres}
+            onReset={reinitialiserFiltres}
+          />
+
+          {filteredMatches.length === 0 ? (
+            <div className="text-slate-400 text-sm" data-testid="matchs-aucun-resultat">
+              Aucun match ne correspond à ces filtres.
+            </div>
+          ) : (
+          <div data-testid="planning-list" className="min-w-0 max-w-full">
             <List
               items={filteredMatches}
               fields={fields}
@@ -394,6 +354,7 @@ export default function MatchListPage({
               onItemClick={(m) => navigateForMatch(m)}
             />
           </div>
+          )}
         </div>
       )}
     </div>

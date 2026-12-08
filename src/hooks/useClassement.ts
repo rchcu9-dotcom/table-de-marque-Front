@@ -26,10 +26,12 @@ export function useClassementForMatch(matchId: string | undefined) {
   });
 }
 
-export function useJ3FinalSquares() {
+/** `enabled: false` en mode graphe (spec ux-fiche-equipe-selon-formule, Arch D1) : carrés J3 legacy inutiles. */
+export function useJ3FinalSquares(options: { enabled?: boolean } = {}) {
   return useQuery<J3FinalSquaresResponse>({
     queryKey: ["classement", "j3", "carres"],
     queryFn: fetchJ3FinalSquares,
+    enabled: options.enabled ?? true,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { PresentationGroupe } from "../../api/presentation";
-import { pickLocalized, type ContentLang } from "../../utils/presentationContent";
+import {
+  pickLocalized,
+  type ContentLang,
+} from "../../utils/presentationContent";
 import type { PresentationTokens } from "../../utils/presentationTokens";
 import { canNext, canPrev } from "../../utils/presentationSubscreenNav";
 import { getSubthemeHeadline } from "../../utils/presentationSubtheme";
@@ -28,9 +31,12 @@ type Props = {
   /** Pause explicite globale, portée par la page. */
   isUserPaused: boolean;
   onUserPausedChange: (paused: boolean) => void;
+  /** Contenu fixe sous l'en-tête du chapitre (bloc Programme du premier chapitre, Arch D3). */
+  entete?: React.ReactNode;
 };
 
-type ManualAction = { type: "prev" } | { type: "next" } | { type: "goto"; index: number };
+type ManualAction =
+  { type: "prev" } | { type: "next" } | { type: "goto"; index: number };
 
 /** Focus clavier uniquement : un clic souris ou un tap ne doit pas figer l'avance. */
 function isKeyboardFocus(target: EventTarget | null): boolean {
@@ -54,6 +60,7 @@ export default function PresentationChapter({
   isActive,
   isUserPaused,
   onUserPausedChange,
+  entete,
 }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const [isVisible, setIsVisible] = useState(index === 0);
@@ -115,7 +122,9 @@ export default function PresentationChapter({
       goTo(action.index);
     }
     if (target !== activeIndex) {
-      setAnnouncement(getSubthemeHeadline(groupe.articles[target], lang, tokens));
+      setAnnouncement(
+        getSubthemeHeadline(groupe.articles[target], lang, tokens),
+      );
     }
   };
 
@@ -159,7 +168,8 @@ export default function PresentationChapter({
     setIsFocusWithin(isKeyboardFocus(e.target));
   };
   const handleBlur = (e: React.FocusEvent<HTMLElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsFocusWithin(false);
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+      setIsFocusWithin(false);
   };
 
   const nom = pickLocalized(lang, groupe.nom, groupe.nomEn);
@@ -223,6 +233,8 @@ export default function PresentationChapter({
           </div>
         )}
 
+        {entete}
+
         <div className="presentation-subthemes">
           {groupe.articles.map((article, i) => (
             <PresentationSubtheme
@@ -233,7 +245,9 @@ export default function PresentationChapter({
               isActive={i === activeIndex}
             />
           ))}
-          {groupe.articles.length === 0 && <h2 className="presentation-headline">{nom}</h2>}
+          {groupe.articles.length === 0 && (
+            <h2 className="presentation-headline">{nom}</h2>
+          )}
         </div>
       </div>
 
@@ -242,7 +256,11 @@ export default function PresentationChapter({
         label={lang === "fr" ? "Chapitre suivant" : "Next chapter"}
       />
 
-      <p className="sr-only" aria-live="polite" data-testid="presentation-subscreen-announcer">
+      <p
+        className="sr-only"
+        aria-live="polite"
+        data-testid="presentation-subscreen-announcer"
+      >
         {announcement}
       </p>
     </section>

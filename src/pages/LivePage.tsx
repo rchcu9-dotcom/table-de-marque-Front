@@ -5,9 +5,9 @@ import Badge from "../components/ds/Badge";
 
 import { API_BASE_URL, fetchLiveStatus } from "../api/live";
 import type { LiveStatus, LiveStreamEnvelope } from "../api/live";
+import { chaineYoutube, type ChaineYoutube } from "./utils/chaineYoutube";
 
 const DEFAULT_FALLBACK_EMBED_URL = "https://www.youtube.com/embed/at3v7WepbDg";
-const YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@titouankerogues2051";
 const FALLBACK_POLLING_MS = 30_000;
 const STREAM_RECONNECT_MS = 5_000;
 const FACEBOOK_PAGE_URL = "https://www.facebook.com/profile.php?id=61567163188148";
@@ -63,6 +63,8 @@ export default function LivePage() {
   const [state, setState] = React.useState<LoadState>("loading");
   const [source, setSource] = React.useState<SourceType | null>(null);
   const [liveEmbedUrl, setLiveEmbedUrl] = React.useState<string | null>(null);
+  // R4 (spec ux-etats-vides-et-microcopie) : chaîne lue depuis /live/status ; null → lien masqué.
+  const [chaine, setChaine] = React.useState<ChaineYoutube | null>(null);
   const [streamNonce, setStreamNonce] = React.useState(0);
   const [facebookSdkState, setFacebookSdkState] = React.useState<FacebookSdkState>("loading");
   const [facebookWidth, setFacebookWidth] = React.useState(500);
@@ -96,6 +98,7 @@ export default function LivePage() {
 
   const applyStatus = React.useCallback((incoming: LiveStatus) => {
     const normalized = normalizeStatus(incoming);
+    setChaine(chaineYoutube(normalized.channelUrl));
     if (normalized.isLive && normalized.liveEmbedUrl) {
       setLiveEmbedUrl(normalized.liveEmbedUrl);
       setSource("live");
@@ -301,8 +304,9 @@ export default function LivePage() {
   return (
     <Page title="Live du tournoi">
       <div className="space-y-6">
+      {chaine ? (
       <a
-        href={YOUTUBE_CHANNEL_URL}
+        href={chaine.url}
         target="_blank"
         rel="noreferrer"
         data-testid="youtube-channel-link"
@@ -312,12 +316,15 @@ export default function LivePage() {
           <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
         </svg>
         <span>Suivez le live en direct sur YouTube</span>
-        <span className="ml-auto text-xs text-slate-400">@titouankerogues2051</span>
+        <span className="ml-auto text-xs text-slate-400">{chaine.libelle}</span>
       </a>
+      ) : null}
+      {/* R3 : carte « Diffusion » rendue seulement avec un direct à afficher. */}
+      {source === "live" && liveEmbedUrl ? (
       <Card className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-200">Diffusion</h2>
-          {source === "live" && state === "ready" ? (
+          {state === "ready" ? (
             <span data-testid="live-badge">
               <Badge color="danger" className="tracking-widest">
                 LIVE
@@ -326,7 +333,6 @@ export default function LivePage() {
           ) : null}
         </div>
 
-        {source === "live" && liveEmbedUrl ? (
           <div className="relative w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
             <div className="w-full pb-[56.25%]" />
             <iframe
@@ -339,8 +345,8 @@ export default function LivePage() {
               data-testid="live-iframe"
             />
           </div>
-        ) : null}
       </Card>
+      ) : null}
       <Card className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>

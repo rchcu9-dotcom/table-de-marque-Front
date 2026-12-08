@@ -1,3 +1,4 @@
+import { libelleEquipe } from "../utils/libelles";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import type { Match } from "../api/match";
@@ -614,7 +615,7 @@ function CompactMatchCard({
               hasWinner && winnerSide === "A" ? "text-emerald-300" : ""
             }`}
           >
-            {match.teamA}
+            {libelleEquipe(match.teamA)}
           </span>
         </div>
         <div className="flex w-[92px] flex-col items-center justify-center text-center">
@@ -630,7 +631,7 @@ function CompactMatchCard({
                 hasWinner && winnerSide === "B" ? "text-emerald-300" : ""
               }`}
             >
-              {match.teamB}
+              {libelleEquipe(match.teamB)}
             </span>
             {match.teamBLogo && <img src={match.teamBLogo} alt={match.teamB} className="h-5 w-5 rounded-full object-cover" />}
           </div>
@@ -710,7 +711,7 @@ function InlineMatchCard({
           <span
             className={`text-[12px] leading-tight font-normal truncate block whitespace-nowrap ${winnerClass("A")} ${focusHighlight(match.teamA)}`}
           >
-            {match.teamA}
+            {libelleEquipe(match.teamA)}
           </span>
         </div>
         <div className="flex-none w-20 text-center">
@@ -733,7 +734,7 @@ function InlineMatchCard({
             <span
               className={`text-[12px] leading-tight font-normal truncate text-right block whitespace-nowrap ${winnerClass("B")} ${focusHighlight(match.teamB)}`}
             >
-              {match.teamB}
+              {libelleEquipe(match.teamB)}
             </span>
             {match.teamBLogo && <img src={match.teamBLogo} alt={match.teamB} className="h-5 w-5 rounded-full object-cover" />}
           </div>
@@ -884,8 +885,8 @@ const resolveMatchRoute = React.useCallback(
     else focus = last;
 
     if (!focus) return "Match non disponible";
-    const teamA = focus.teamA?.trim() || "Equipe A";
-    const teamB = focus.teamB?.trim() || "Equipe B";
+    const teamA = focus.teamA?.trim() || "Équipe A";
+    const teamB = focus.teamB?.trim() || "Équipe B";
     return `${teamA} vs ${teamB}`;
   }, [matches, state]);
   const hero = React.useMemo(() => {
@@ -903,7 +904,7 @@ const resolveMatchRoute = React.useCallback(
   }, [matches]);
   const heroCommentary = React.useMemo(() => getLiveCommentary(commentaryMatch), [commentaryMatch]);
   const hasLiveMatch = commentaryMatch?.status === "ongoing";
-  const momentumTitle = "Focus";
+  const momentumTitle = "En ce moment";
   const [tickerPaused, setTickerPaused] = React.useState(false);
   const tickerItems = React.useMemo(() => {
     const matches5v5 = filterByCompetition(matches, "5v5").sort(byDateAsc);
@@ -912,32 +913,32 @@ const resolveMatchRoute = React.useCallback(
       [...matches5v5].filter((m) => m.status === "finished").pop() ??
       null;
     const focusText = (() => {
-      if (!focus) return "Focus: Le tournoi 5v5 va commencer.";
-      const a = focus.teamA?.trim() || "Equipe A";
-      const b = focus.teamB?.trim() || "Equipe B";
+      if (!focus) return "À suivre : le tournoi 5v5 va commencer.";
+      const a = focus.teamA?.trim() || "Équipe A";
+      const b = focus.teamB?.trim() || "Équipe B";
       const commentary = getLiveCommentary(focus);
       if (focus.status === "ongoing") {
-        return `Focus: ${a} vs ${b}, en cours. ${commentary}`;
+        return `À suivre : ${a} vs ${b}, en cours. ${commentary}`;
       }
       if (focus.status === "finished") {
-        return `Focus: ${a} vs ${b}, termine. ${commentary}`;
+        return `À suivre : ${a} vs ${b}, terminé. ${commentary}`;
       }
-      return `Focus: ${a} vs ${b}. ${commentary}`;
+      return `À suivre : ${a} vs ${b}. ${commentary}`;
     })();
 
     const previousText = (() => {
-      if (!focus) return "Precedent: Aucun match 5v5 termine avant focus.";
+      if (!focus) return "Dernier résultat : aucun résultat pour l'instant.";
       const focusTime = new Date(focus.date).getTime();
       const previous = [...matches5v5]
         .filter((m) => m.status === "finished" && new Date(m.date).getTime() < focusTime)
         .sort(byDateAsc)
         .pop();
-      if (!previous) return "Precedent: Aucun match 5v5 termine avant focus.";
-      const a = previous.teamA?.trim() || "Equipe A";
-      const b = previous.teamB?.trim() || "Equipe B";
+      if (!previous) return "Dernier résultat : aucun résultat pour l'instant.";
+      const a = previous.teamA?.trim() || "Équipe A";
+      const b = previous.teamB?.trim() || "Équipe B";
       const scoreKnown = typeof previous.scoreA === "number" && typeof previous.scoreB === "number";
-      if (scoreKnown) return `${a} - ${b}: ${previous.scoreA} - ${previous.scoreB}, termine.`;
-      return `${a} - ${b}, termine.`;
+      if (scoreKnown) return `Dernier résultat : ${a} - ${b} : ${previous.scoreA} - ${previous.scoreB}.`;
+      return `Dernier résultat : ${a} - ${b}, terminé.`;
     })();
 
     const nextText = (() => {
@@ -947,8 +948,8 @@ const resolveMatchRoute = React.useCallback(
         .filter((m) => m.status === "planned" && new Date(m.date).getTime() > focusTime)
         .sort(byDateAsc)[0];
       if (!next) return "Prochain match: Aucun prochain match 5v5.";
-      const a = next.teamA?.trim() || "Equipe A";
-      const b = next.teamB?.trim() || "Equipe B";
+      const a = next.teamA?.trim() || "Équipe A";
+      const b = next.teamB?.trim() || "Équipe B";
       return `Prochain match: ${a} - ${b}.`;
     })();
 

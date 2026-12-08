@@ -24,9 +24,12 @@ function listerSources(dossier: string): string[] {
 const lire = (fichier: string) => readFileSync(join(srcDir, fichier), "utf8");
 const relatif = (chemin: string) => relative(srcDir, chemin).split("\\").join("/");
 
-/** Les huit pages dont la recherche a été convertie, et le nombre de filtres de chacune. */
+/**
+ * Les pages dont la recherche a été convertie, et le nombre de filtres de chacune.
+ * `MatchListPage` n'y figure plus : depuis la spec ux-liste-matchs-mobile, sa recherche vit
+ * dans `utils/filtresMatchs.ts` (vérifié plus bas).
+ */
 const PAGES: [fichier: string, filtres: number][] = [
-  ["pages/MatchListPage.tsx", 1],
   ["pages/PlanningPage.tsx", 1],
   ["pages/ThreeVThreePage.tsx", 1],
   ["pages/ChallengePage.tsx", 3],
@@ -73,6 +76,19 @@ describe("Recherche sans accent — une seule implémentation", () => {
     expect(source).not.toMatch(/\b(search|searchTerm|searchQuery)\s*\.trim\(\)\s*\.toLowerCase\(\)/);
     expect(source).not.toMatch(/\.includes\(\s*(term|q|normalizedQuery)\s*\)/);
     expect(source).not.toMatch(/\bnormalizedQuery\b/);
+  });
+
+  // Spec ux-liste-matchs-mobile (Arch D6) : la recherche de /matches est déléguée à utils/filtresMatchs.ts.
+  it("pages/MatchListPage.tsx délègue sa recherche à utils/filtresMatchs.ts, qui passe par preparerRecherche", () => {
+    const page = lire("pages/MatchListPage.tsx");
+    expect(page).toMatch(/import \{[^}]*\bfiltrerMatchs\b[^}]*\} from ["']\.\.\/utils\/filtresMatchs["']/);
+    expect(page).not.toMatch(/\b(search|searchTerm|searchQuery)\s*\.trim\(\)\s*\.toLowerCase\(\)/);
+    expect(page).not.toMatch(/\.includes\(\s*(term|q|normalizedQuery)\s*\)/);
+
+    const util = lire("utils/filtresMatchs.ts");
+    expect(util).toMatch(/import \{ preparerRecherche \} from ["']\.\/recherche["']/);
+    expect(util.match(/preparerRecherche\(/g) ?? []).toHaveLength(1);
+    expect(util).not.toMatch(/\.normalize\(/);
   });
 
   it.each(["pages/PlanningPage.tsx", "pages/ThreeVThreePage.tsx"])(

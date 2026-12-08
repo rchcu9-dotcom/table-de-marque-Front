@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Table de marque">
+  <rect x="6" y="12" width="52" height="40" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
+  <rect x="13" y="20" width="38" height="24" rx="5" fill="#c0c0c0" />
+  <rect x="18" y="25" width="11" height="14" rx="2" fill="#0f172a" />
+  <rect x="35" y="25" width="11" height="14" rx="2" fill="#0f172a" />
+  <circle cx="32" cy="28.5" r="1.8" fill="#0f172a" />
+  <circle cx="32" cy="35.5" r="1.8" fill="#0f172a" />
+</svg>

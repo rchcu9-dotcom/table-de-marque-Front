@@ -1,17 +1,20 @@
+import PastilleAttente from "../components/ds/PastilleAttente";
+import { estLibellePlaceholder, libellePlaceholder } from "../utils/libelles";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import type { Match } from "../api/match";
 import { useMatches } from "../hooks/useMatches";
-import type { ChallengeJ1MomentumEntry, ChallengeVitesseJ3Response } from "../api/challenge";
 import { useTeams } from "../hooks/useTeams";
 import { useEquipesTournoi } from "../hooks/useEquipesTournoi";
 import { useStructureTournoi } from "../hooks/useStructureTournoi";
 import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
 import type { CreneauActivitePublic, StructureTournoi } from "../api/tournoi";
-import { libelleJour } from "../utils/structureTournoi";
+import { aCompetition, libelleJour } from "../utils/structureTournoi";
 import { plageHoraire } from "../utils/planningItems";
+import { jourParDefaut } from "../utils/planningCalendaire";
 import { useChallengeJ1Momentum } from "../hooks/useChallengeJ1Momentum";
 import { useChallengeVitesseJ3 } from "../hooks/useChallengeVitesseJ3";
+import { useMaintenant } from "../hooks/useMaintenant";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
 import homeIcon from "../assets/icons/nav/home.png";
 import icon5v5 from "../assets/icons/nav/fivev5.png";
@@ -19,15 +22,36 @@ import icon3v3 from "../assets/icons/nav/threev3.png";
 import iconChallenge from "../assets/icons/nav/challenge.png";
 import { getLiveCommentary } from "./utils/homeCommentary";
 import { pickTournamentState, tournamentStateLabel } from "./utils/tournamentState";
-import { deriveTournamentDay as deriveTournamentDayFromMatches, tournamentDateKey } from "../utils/tournamentDate";
+import {
+  blocsAccueil,
+  challengeParActivite,
+  jourHeure,
+  messageBlocVide,
+  passagesChallenge,
+  phasesChallengeVitesse,
+  phrasesBandeau,
+  vueBloc,
+  type CleBlocAccueil,
+  type ItemBloc,
+  type VueBloc,
+} from "./utils/accueilBlocs";
+import { tournamentDateKey } from "../utils/tournamentDate";
+import { contexteListe, formatCreneau, heureCreneau } from "../utils/formatCreneau";
 import { usePartenaires } from "../hooks/usePartenaires";
 import SponsorFooter from "../components/sponsors/SponsorFooter";
 import { resolveTeamLabel } from "../utils/amicalTeams";
 
-type Triplet = { last: Match | null; live: Match | null; next: Match | null };
-type SmallGlaceMode = "3v3" | "challenge-j1" | "challenge-vitesse-j3";
-type MomentumItem = { label?: string; match: Match };
+const ICONE_BLOC: Record<CleBlocAccueil, string> = {
+  "5v5": icon5v5,
+  "3v3": icon3v3,
+  challenge: iconChallenge,
+};
 
+/** testIds historiques de la liste interne, conservés pour les tests en place (Arch D12). */
+function testIdListe(vue: VueBloc): string {
+  if (vue.cle === "5v5") return "home-now-5v5";
+  return vue.etat === "pendant" ? "home-now-smallglace" : "home-challenge-compact";
+}
 
 function byDateAsc(a: Match, b: Match) {
   return new Date(a.date).getTime() - new Date(b.date).getTime();
@@ -37,33 +61,10 @@ function filterByCompetition(matches: Match[], competition: "5v5" | "3v3" | "cha
   return matches.filter((m) => (m.competitionType ?? "5v5") === competition);
 }
 
-function tripletForCompetition(matches: Match[], competition: "5v5" | "3v3" | "challenge"): Triplet {
-  const list = filterByCompetition(matches, competition).sort(byDateAsc);
-  const liveCandidates = list.filter((m) => m.status === "ongoing");
-  const live = liveCandidates.length > 0 ? liveCandidates[liveCandidates.length - 1] : null;
-  const finished = list.filter((m) => m.status === "finished");
-  const last = finished.length > 0 ? finished[finished.length - 1] : null;
-  const planned = list.filter((m) => m.status === "planned");
-  const next = planned.length > 0 ? planned[0] : null;
-  return { last, live, next };
-}
-
-function upcomingMatches(matches: Match[], competition: "5v5" | "3v3" | "challenge") {
-  return filterByCompetition(matches, competition)
-    .filter((m) => m.status === "planned")
-    .sort(byDateAsc);
-}
-
-function recentMatches(matches: Match[], competition: "5v5" | "3v3" | "challenge") {
-  return filterByCompetition(matches, competition)
-    .filter((m) => m.status === "finished")
-    .sort(byDateAsc);
-}
-
 function formatHeroMatchLine(match: Match | null) {
   if (!match) return "Match non disponible";
-  const teamA = match.teamA?.trim() || "Equipe A";
-  const teamB = match.teamB?.trim() || "Equipe B";
+  const teamA = match.teamA?.trim() || "Équipe A";
+  const teamB = match.teamB?.trim() || "Équipe B";
   return `${teamA} vs ${teamB}`;
 }
 
@@ -94,118 +95,6 @@ function buildHeroEcartBadge(match: Match | null) {
     className:
       "inline-flex shrink-0 items-center rounded-md border border-rose-200/70 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-100 shadow-[0_0_14px_rgba(244,63,94,0.18)]",
   };
-}
-
-function clampWindow(list: Match[], targetId: string | null, desired = 3) {
-  if (list.length === 0) return [];
-  if (list.length <= desired) return list;
-  const targetIdx =
-    targetId && list.findIndex((m) => m.id === targetId) >= 0 ? list.findIndex((m) => m.id === targetId) : 0;
-  let start = Math.max(0, targetIdx - 1);
-  let end = start + desired;
-  if (end > list.length) {
-    end = list.length;
-    start = Math.max(0, end - desired);
-  }
-  return list.slice(start, end);
-}
-
-function liveCenteredOrder(triplet: Triplet, all: Match[]) {
-  const sorted = [...all].sort(byDateAsc);
-  const liveId = triplet.live?.id ?? null;
-  const nextId = triplet.next?.id ?? null;
-  const lastId = triplet.last?.id ?? null;
-  const targetId =
-    liveId ??
-    nextId ??
-    lastId ??
-    (sorted.length > 0 ? sorted[0].id : null);
-  return clampWindow(sorted, targetId, 3);
-}
-
-function autoIndexForList(list: Match[], focusId: string | null) {
-  if (focusId) {
-    const idx = list.findIndex((m) => m.id === focusId);
-    if (idx >= 0) return idx;
-  }
-  const plannedIdx = list.findIndex((m) => m.status === "planned");
-  if (plannedIdx >= 0) return plannedIdx;
-  return 0;
-}
-
-
-function smallGlaceLabel(mode: SmallGlaceMode) {
-  if (mode === "3v3") return "3v3";
-  if (mode === "challenge-vitesse-j3") return "Challenge Vitesse";
-  return "Challenge";
-}
-
-function smallGlaceIcon(mode: SmallGlaceMode) {
-  return mode === "3v3" ? icon3v3 : iconChallenge;
-}
-
-function challengeMomentumToMatches(entries: ChallengeJ1MomentumEntry[]): Match[] {
-  return entries
-    .map((entry) => ({
-      id: `challenge-${entry.teamId}`,
-      date: entry.slotStart,
-      teamA: entry.teamName,
-      teamB: "Challenge",
-      status: entry.status,
-      scoreA: null,
-      scoreB: null,
-      teamALogo: entry.teamLogoUrl,
-      teamBLogo: null,
-      pouleCode: "CHALL",
-      pouleName: "Challenge individuel",
-      competitionType: "challenge" as const,
-      surface: "PG" as const,
-      phase: "qualification",
-      jour: "J1",
-    }))
-    .sort(byDateAsc);
-}
-
-function challengeVitesseJ3ToMomentumItems(
-  data: ChallengeVitesseJ3Response | undefined,
-): MomentumItem[] {
-  const phases = data?.phases;
-  if (!phases) return [];
-
-  return (["QF", "DF", "F"] as const)
-    .map((phaseKey) => {
-      const phase = phases[phaseKey];
-      if (!phase?.homeVisible || !phase.scheduledAt) return null;
-      return {
-        match: {
-          id: `challenge-vitesse-phase-${phaseKey.toLowerCase()}`,
-          date: phase.scheduledAt,
-          teamA: phase.label,
-          teamB: "",
-          status: phase.status as Match["status"],
-          scoreA: null,
-          scoreB: null,
-          competitionType: "challenge" as const,
-          surface: "PG" as const,
-          phase: "vitesse-j3",
-          pouleCode: phaseKey,
-          pouleName: phase.label,
-          jour: "J3",
-        },
-      };
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
-}
-
-function momentumItemsById(items: MomentumItem[]) {
-  return new Map(items.map((item) => [item.match.id, item]));
-}
-
-function mapMatchesToMomentumItems(matches: Match[], items: MomentumItem[]) {
-  const byId = momentumItemsById(items);
-  return matches
-    .map((match) => byId.get(match.id))
-    .filter((item): item is MomentumItem => !!item);
 }
 
 function segmentForTeam(matches: Match[], teamId: string, competitionFilter?: "5v5" | "3v3" | "challenge") {
@@ -270,9 +159,14 @@ function CompactLine({
   focusTone,
   gridJustify = false,
   onSelect,
+  vide,
+  structure,
 }: {
   title: string;
   icon: string;
+  vide?: string | null;
+  /** Jours lus dans la structure pour les heures « Sam. 09:00 » (spec ux-dates-heures-multi-jours). */
+  structure?: StructureTournoi | null;
   items: Array<{ label?: string; match: Match | null }>;
   testId: string;
   cardTestIdPrefix?: string;
@@ -287,6 +181,8 @@ function CompactLine({
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const shouldAutoFocus = typeof autoFocusIndex === "number" && autoFocusIndex >= 0;
   const filteredItems = items.filter(({ match }) => !!match);
+  // R2 : « Sam. 09:00 » dès que la fenêtre couvre deux jours, « 09:00 » sinon.
+  const contexte = contexteListe(filteredItems.map(({ match }) => match!.date));
   const containerClass = gridJustify
     ? `grid gap-3 grid-cols-1 ${
         filteredItems.length <= 1
@@ -311,6 +207,14 @@ function CompactLine({
         <img src={icon} alt={title} className="h-8 w-8 rounded-md bg-slate-800 object-cover" loading="lazy" />
         <p className="text-sm font-semibold text-slate-100">{title}</p>
       </div>
+      {filteredItems.length === 0 && vide ? (
+        <p
+          className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-300"
+          data-testid={`${testId}-vide`}
+        >
+          {vide}
+        </p>
+      ) : null}
       <div className={containerClass} ref={listRef}>
         {filteredItems.map(({ label, match }, index) => (
             <CompactMatchCard
@@ -329,6 +233,7 @@ function CompactLine({
               focusTestId={focusTestId}
               gridMode={gridJustify}
               onSelect={onSelect}
+              horaire={formatCreneau(match!.date, structure, contexte)}
             />
           ))}
       </div>
@@ -341,20 +246,21 @@ function TodayBlock({
   selectedTeamId,
   focusTeamName,
   onSelect,
-  smallGlaceLabel,
-  smallGlaceType,
+  structure,
+  avec3v3,
   activite,
 }: {
   matches: Match[];
   selectedTeamId: string;
   focusTeamName: string;
   onSelect: (id: string) => void;
-  smallGlaceLabel: string;
-  smallGlaceType: "3v3" | "challenge";
+  structure: StructureTournoi | null | undefined;
+  avec3v3: boolean;
   activite?: { libelle: string; horaire: string } | null;
 }) {
   const segments5v5 = segmentForTeam(matches, selectedTeamId, "5v5");
-  const segmentsAlt = segmentForTeam(matches, selectedTeamId, smallGlaceType);
+  const segmentsAlt = segmentForTeam(matches, selectedTeamId, "3v3");
+  const prochain5v5 = segments5v5.ongoing ?? segments5v5.nextPlanned;
   const lastCard = segments5v5.lastFinished ? (
     <InlineMatchCard
       key="last"
@@ -362,6 +268,7 @@ function TodayBlock({
       focusTeam={focusTeamName}
       onSelect={onSelect}
       testId="home-today-last"
+      horaire={formatCreneau(segments5v5.lastFinished.date, structure, "multi-jours")}
     />
   ) : (
     <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-300" data-testid="home-today-last">
@@ -369,10 +276,10 @@ function TodayBlock({
     </div>
   );
 
-  const nextCard = segments5v5.nextPlanned || segments5v5.ongoing ? (
+  const nextCard = prochain5v5 ? (
     <InlineMatchCard
       key="next"
-      match={segments5v5.ongoing ?? segments5v5.nextPlanned!}
+      match={prochain5v5}
       focusTeam={focusTeamName}
       onSelect={onSelect}
       testId="home-today-next"
@@ -391,6 +298,7 @@ function TodayBlock({
       focusTeam={focusTeamName}
       onSelect={onSelect}
       testId="home-today-alt"
+      horaire={formatCreneau(altTarget.date, structure, "multi-jours")}
     />
   ) : (
     <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-300" data-testid="home-today-alt">
@@ -399,23 +307,17 @@ function TodayBlock({
   );
 
 
+  // R5 : prochain match et prochaine activité en tête, avec le jour.
   return (
     <div className="space-y-3" data-testid="home-today">
       <div className="flex items-center gap-2 text-xs uppercase text-slate-400">
         <img src={icon5v5} alt="5v5" className="h-4 w-4 object-contain" />
-        <span>Prochain match</span>
+        <span data-testid="home-today-next-titre">
+          Prochain match
+          {segments5v5.ongoing ? " · en cours" : prochain5v5 ? ` · ${jourHeure(structure, prochain5v5.date)}` : ""}
+        </span>
       </div>
       {nextCard}
-      <div className="flex items-center gap-2 text-xs uppercase text-slate-400">
-        <img src={icon5v5} alt="5v5" className="h-4 w-4 object-contain" />
-        <span>Dernier match</span>
-      </div>
-      {lastCard}
-      <div className="flex items-center gap-2 text-xs uppercase text-slate-400">
-        <img src={smallGlaceType === "3v3" ? icon3v3 : iconChallenge} alt={smallGlaceLabel} className="h-4 w-4 object-contain" />
-        <span>{smallGlaceLabel}</span>
-      </div>
-      {altCard}
       <div className="grid gap-2">
         <div
           className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 flex items-center justify-between gap-3"
@@ -431,6 +333,20 @@ function TodayBlock({
           )}
         </div>
       </div>
+      <div className="flex items-center gap-2 text-xs uppercase text-slate-400">
+        <img src={icon5v5} alt="5v5" className="h-4 w-4 object-contain" />
+        <span>Dernier match</span>
+      </div>
+      {lastCard}
+      {avec3v3 && (
+        <>
+          <div className="flex items-center gap-2 text-xs uppercase text-slate-400">
+            <img src={icon3v3} alt="3v3" className="h-4 w-4 object-contain" />
+            <span>3v3</span>
+          </div>
+          {altCard}
+        </>
+      )}
     </div>
   );
 }
@@ -475,6 +391,8 @@ function TeamGrid({
 
 function Logo({ name, url, size = 32 }: { name: string; url?: string | null; size?: number }) {
   const safeName = name ?? "";
+  // R2 (spec ux-libelles-placeholders-groupes-statuts) : pas d'initiales pour une équipe à déterminer.
+  if (estLibellePlaceholder(safeName)) return <PastilleAttente size={size} titre={libellePlaceholder(safeName)} />;
   if (url) {
     return (
       <img
@@ -506,9 +424,12 @@ function CompactMatchCard({
   focusTestId,
   gridMode = false,
   onSelect,
+  horaire,
 }: {
   match: Match;
   label?: string;
+  /** Libellé horaire déjà formaté (Arch D4), HH:mm Paris par défaut. */
+  horaire?: string;
   testId: string;
   autoFocus?: boolean;
   autoFocusAlign?: "center" | "end";
@@ -518,8 +439,7 @@ function CompactMatchCard({
   gridMode?: boolean;
   onSelect?: (id: string) => void;
 }) {
-  const d = new Date(match.date);
-  const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const time = horaire ?? heureCreneau(match.date);
   const isChallenge = (match.competitionType ?? "").toLowerCase() === "challenge";
   const isScored =
     !isChallenge &&
@@ -639,14 +559,16 @@ function InlineMatchCard({
   focusTeam,
   onSelect,
   testId,
+  horaire,
 }: {
   match: Match;
   focusTeam: string;
   onSelect: (id: string) => void;
   testId?: string;
+  /** Libellé horaire déjà formaté (Arch D4), HH:mm Paris par défaut. */
+  horaire?: string;
 }) {
-  const d = new Date(match.date);
-  const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const time = horaire ?? heureCreneau(match.date);
   const isChallenge = (match.competitionType ?? "").toLowerCase() === "challenge";
   const isScored =
     !isChallenge &&
@@ -747,7 +669,7 @@ export default function HomePage() {
   const generalPartners = (partenairesData ?? []).filter((p) => p.type === "general");
   const { selectedTeam } = useSelectedTeam();
   const { data: rawMatches } = useMatches();
-  const matches = rawMatches ?? [];
+  const matches = React.useMemo(() => rawMatches ?? [], [rawMatches]);
   const [isDegraded, setIsDegraded] = React.useState(false);
   React.useEffect(() => {
     const onError = () => setIsDegraded(true);
@@ -759,10 +681,17 @@ export default function HomePage() {
       window.removeEventListener("match-stream:open", onOpen);
     };
   }, []);
-  const { data: challengeJ1Momentum } = useChallengeJ1Momentum();
-  const { data: challengeVitesseJ3 } = useChallengeVitesseJ3();
   const { data: structure } = useStructureTournoi();
   const { data: creneauxPublics } = useCreneauxActivitePublics();
+  const maintenant = useMaintenant();
+  // R1 : jour courant, sinon J1 avant le tournoi, sinon le dernier jour après.
+  const jourCourant = React.useMemo(() => jourParDefaut(structure, maintenant), [structure, maintenant]);
+  // R2 / Arch D7 : hooks challenge appelés seulement si le bloc challenge peut s'afficher.
+  const blocChallengeParActivite = challengeParActivite(structure, jourCourant);
+  const { data: challengeJ1Momentum } = useChallengeJ1Momentum({ enabled: blocChallengeParActivite });
+  const { data: challengeVitesseJ3 } = useChallengeVitesseJ3({
+    enabled: !!structure?.challenge && aCompetition(structure, "3v3"),
+  });
   const [layout, setLayout] = React.useState<{ topOffset: number; paddingTop: number }>({
     topOffset: 64,
     paddingTop: 320,
@@ -821,10 +750,9 @@ export default function HomePage() {
     [matches5v5],
   );
   const state = React.useMemo(() => pickTournamentState(matches5v5), [matches5v5]);
-  const tournamentDay = React.useMemo(() => deriveTournamentDayFromMatches(matches), [matches]);
   const selectedTeamDayLabel = React.useMemo(
-    () => getSelectedTeamDayLabel(structure),
-    [structure],
+    () => getSelectedTeamDayLabel(structure, maintenant),
+    [structure, maintenant],
   );
   const teamActivite = React.useMemo(() => {
     if (!selectedTeam) return null;
@@ -835,24 +763,6 @@ export default function HomePage() {
       horaire: plageHoraire(c.debut, c.fin),
     };
   }, [selectedTeam, creneauxPublics, structure]);
-  const all3v3Finished = React.useMemo(() => {
-    const threeVThree = matches.filter((m) => m.competitionType === "3v3");
-    return threeVThree.length > 0 && threeVThree.every((m) => m.status === "finished");
-  }, [matches]);
-  const smallGlaceMode = React.useMemo<SmallGlaceMode>(() => {
-    if (tournamentDay === 1) return "challenge-j1";
-    if (tournamentDay === 2 && !all3v3Finished) return "3v3";
-    return "challenge-vitesse-j3";
-  }, [tournamentDay, all3v3Finished]);
-  const smallGlaceType = React.useMemo(
-    () => (smallGlaceMode === "3v3" ? "3v3" : "challenge"),
-    [smallGlaceMode],
-  );
-  const smallGlaceLabelValue = React.useMemo(() => smallGlaceLabel(smallGlaceMode), [smallGlaceMode]);
-  const challengeMomentumMatchesJ1 = React.useMemo(
-    () => challengeMomentumToMatches(challengeJ1Momentum ?? []),
-    [challengeJ1Momentum],
-  );
   const teamLogoByName = React.useMemo(() => {
     const map = new Map<string, string | null>();
     (teams ?? []).forEach((t) => {
@@ -861,69 +771,48 @@ export default function HomePage() {
     });
     return map;
   }, [teams]);
-  const smallGlaceMomentumItems = React.useMemo(
-    () => {
-      if (smallGlaceMode === "challenge-j1") {
-        return challengeMomentumMatchesJ1.map((match) => ({ match }));
-      }
-      if (smallGlaceMode === "challenge-vitesse-j3") {
-        return challengeVitesseJ3ToMomentumItems(challengeVitesseJ3);
-      }
-      return filterByCompetition(matches, "3v3").map((match) => {
-        const logoA = match.teamALogo ?? teamLogoByName.get(match.teamA?.trim().toLowerCase() ?? "") ?? null;
-        const logoB = match.teamBLogo ?? teamLogoByName.get(match.teamB?.trim().toLowerCase() ?? "") ?? null;
-        if (logoA === match.teamALogo && logoB === match.teamBLogo) return { match };
-        return { match: { ...match, teamALogo: logoA, teamBLogo: logoB } };
-      });
-    },
-    [challengeMomentumMatchesJ1, challengeVitesseJ3, matches, smallGlaceMode, teamLogoByName],
+  const logoEquipe = React.useCallback(
+    (nom: string) => teamLogoByName.get(nom?.trim().toLowerCase() ?? "") ?? null,
+    [teamLogoByName],
   );
-  const smallGlaceSourceMatches = React.useMemo(
-    () => smallGlaceMomentumItems.map((item) => item.match),
-    [smallGlaceMomentumItems],
+  const phasesVitesseDuJour = React.useMemo(
+    () => phasesChallengeVitesse(challengeVitesseJ3, structure, jourCourant),
+    [challengeVitesseJ3, structure, jourCourant],
+  );
+  const blocs = React.useMemo(
+    () => blocsAccueil(structure, jourCourant, { phasesChallengeDuJour: phasesVitesseDuJour.length > 0 }),
+    [structure, jourCourant, phasesVitesseDuJour.length],
+  );
+  const itemsParBloc = React.useMemo(() => {
+    const items3v3: ItemBloc[] = filterByCompetition(matches, "3v3").map((match) => {
+      const logoA = match.teamALogo ?? logoEquipe(match.teamA);
+      const logoB = match.teamBLogo ?? logoEquipe(match.teamB);
+      if (logoA === match.teamALogo && logoB === match.teamBLogo) return { match };
+      return { match: { ...match, teamALogo: logoA, teamBLogo: logoB } };
+    });
+    const itemsChallenge: ItemBloc[] = jourCourant
+      ? [
+          ...passagesChallenge(creneauxPublics ?? [], jourCourant, maintenant, challengeJ1Momentum ?? [], logoEquipe),
+          ...phasesVitesseDuJour,
+        ]
+      : [];
+    return {
+      "5v5": matches5v5.map((match) => ({ match })),
+      "3v3": items3v3,
+      challenge: itemsChallenge,
+    } satisfies Record<CleBlocAccueil, ItemBloc[]>;
+  }, [matches, matches5v5, logoEquipe, jourCourant, creneauxPublics, maintenant, challengeJ1Momentum, phasesVitesseDuJour]);
+  const vuesBlocs = React.useMemo(
+    () =>
+      blocs.map((bloc) =>
+        vueBloc(bloc, itemsParBloc[bloc.cle], {
+          etat: bloc.cle === "5v5" ? state : undefined,
+          vide: messageBlocVide(bloc.cle, structure, creneauxPublics ?? [], maintenant),
+        }),
+      ),
+    [blocs, itemsParBloc, state, structure, creneauxPublics, maintenant],
   );
 
-  const triplet5v5 = React.useMemo(() => tripletForCompetition(matches, "5v5"), [matches]);
-  const tripletSmallGlace = React.useMemo(
-    () => tripletForCompetition(smallGlaceSourceMatches, smallGlaceType),
-    [smallGlaceSourceMatches, smallGlaceType],
-  );
-  const smallGlaceState = React.useMemo(() => {
-    if (tripletSmallGlace.live) return "pendant";
-    if (tripletSmallGlace.next) return "pendant";
-    if (tripletSmallGlace.last) return "apres";
-    return "avant";
-  }, [tripletSmallGlace.live, tripletSmallGlace.next, tripletSmallGlace.last]);
-  const ordered5v5 = React.useMemo(() => liveCenteredOrder(triplet5v5, filterByCompetition(matches, "5v5")), [triplet5v5, matches]);
-  const orderedSmallGlace = React.useMemo(
-    () => mapMatchesToMomentumItems(liveCenteredOrder(tripletSmallGlace, smallGlaceSourceMatches), smallGlaceMomentumItems),
-    [tripletSmallGlace, smallGlaceSourceMatches, smallGlaceMomentumItems],
-  );
-  const orderedSmallGlaceMatches = React.useMemo(
-    () => orderedSmallGlace.map((item) => item.match),
-    [orderedSmallGlace],
-  );
-  const autoIndex5v5 = React.useMemo(
-    () =>
-      autoIndexForList(ordered5v5, triplet5v5.live?.id ?? triplet5v5.next?.id ?? triplet5v5.last?.id ?? null),
-    [ordered5v5, triplet5v5.live, triplet5v5.next, triplet5v5.last],
-  );
-  const autoIndexSmallGlace = React.useMemo(
-    () =>
-      autoIndexForList(
-        orderedSmallGlaceMatches,
-        tripletSmallGlace.live?.id ?? tripletSmallGlace.next?.id ?? tripletSmallGlace.last?.id ?? null,
-      ),
-    [orderedSmallGlaceMatches, tripletSmallGlace.live, tripletSmallGlace.next, tripletSmallGlace.last],
-  );
-  const focusId5v5 = React.useMemo(
-    () => (ordered5v5[autoIndex5v5]?.id ? ordered5v5[autoIndex5v5].id : null),
-    [ordered5v5, autoIndex5v5],
-  );
-  const focusIdSmallGlace = React.useMemo(
-    () => (orderedSmallGlaceMatches[autoIndexSmallGlace]?.id ? orderedSmallGlaceMatches[autoIndexSmallGlace].id : null),
-    [orderedSmallGlaceMatches, autoIndexSmallGlace],
-  );
   const focusMatchForHero = React.useMemo(() => {
     const sorted = [...matches5v5].sort(byDateAsc);
     if (sorted.length === 0) return null;
@@ -978,81 +867,8 @@ const hero = React.useMemo(() => {
     subtitle,
   };
 }, [focusMatchForHero, state]);
-const tickerItems = React.useMemo(() => {
-  const focus =
-    [...matches5v5].filter((m) => m.status === "ongoing").sort(byDateAsc).pop() ??
-    [...matches5v5].filter((m) => m.status === "finished").sort(byDateAsc).pop() ??
-    null;
-
-  const focusText = (() => {
-    if (!focus) return "Focus: Le tournoi 5v5 va commencer.";
-    const a = focus.teamA?.trim() || "Equipe A";
-    const b = focus.teamB?.trim() || "Equipe B";
-    const commentary = getLiveCommentary(focus);
-    if (focus.status === "ongoing") return `Focus: ${a} vs ${b}, en cours. ${commentary}`;
-    if (focus.status === "finished") return `Focus: ${a} vs ${b}, terminé. ${commentary}`;
-    return `Focus: ${a} vs ${b}. ${commentary}`;
-  })();
-
-  const previousText = (() => {
-    if (!focus) return "Précédent: Aucun match 5v5 terminé avant focus.";
-    const focusTime = new Date(focus.date).getTime();
-    const previous = [...matches5v5]
-      .filter((m) => m.status === "finished" && new Date(m.date).getTime() < focusTime)
-      .sort(byDateAsc)
-      .pop();
-    if (!previous) return "Précédent: Aucun match 5v5 terminé avant focus.";
-    const a = previous.teamA?.trim() || "Equipe A";
-    const b = previous.teamB?.trim() || "Equipe B";
-    const scoreKnown = typeof previous.scoreA === "number" && typeof previous.scoreB === "number";
-    if (scoreKnown) return `${a} - ${b}: ${previous.scoreA} - ${previous.scoreB}, terminé.`;
-    return `${a} - ${b}, terminé.`;
-  })();
-
-  const nextText = (() => {
-    if (!focus) {
-      const first = [...matches5v5].filter((m) => m.status === "planned").sort(byDateAsc)[0];
-      if (!first) return "Prochain match: Aucun prochain match 5v5.";
-      const a = first.teamA?.trim() || "Equipe A";
-      const b = first.teamB?.trim() || "Equipe B";
-      return `Prochain match: ${a} - ${b}.`;
-    }
-    const focusTime = new Date(focus.date).getTime();
-    const next = [...matches5v5]
-      .filter((m) => m.status === "planned" && new Date(m.date).getTime() > focusTime)
-      .sort(byDateAsc)[0];
-    if (!next) return "Prochain match: Aucun prochain match 5v5.";
-    const a = next.teamA?.trim() || "Equipe A";
-    const b = next.teamB?.trim() || "Equipe B";
-    return `Prochain match: ${a} - ${b}.`;
-  })();
-
-  return [focusText, previousText, nextText];
-}, [matches5v5]);
-
-const beforeUpcoming5v5 = React.useMemo(() => upcomingMatches(matches, "5v5").slice(0, 3), [matches]);
-const beforeUpcomingSmallGlace = React.useMemo(
-  () => mapMatchesToMomentumItems(upcomingMatches(smallGlaceSourceMatches, smallGlaceType).slice(0, 3), smallGlaceMomentumItems),
-  [smallGlaceMomentumItems, smallGlaceSourceMatches, smallGlaceType],
-);
-const beforeFocus5v5 = React.useMemo(() => beforeUpcoming5v5[0]?.id ?? null, [beforeUpcoming5v5]);
-const beforeFocusSmallGlace = React.useMemo(
-  () => beforeUpcomingSmallGlace[0]?.match.id ?? null,
-  [beforeUpcomingSmallGlace],
-);
-const afterRecent5v5 = React.useMemo(() => recentMatches(matches, "5v5").slice(-3), [matches]);
-const focusIdApres5v5 = React.useMemo(
-  () => (afterRecent5v5.length > 0 ? afterRecent5v5[afterRecent5v5.length - 1].id : null),
-  [afterRecent5v5],
-);
-const afterSmallGlaceWinners = React.useMemo(
-  () => mapMatchesToMomentumItems(recentMatches(smallGlaceSourceMatches, smallGlaceType).slice(-3).reverse(), smallGlaceMomentumItems),
-  [smallGlaceMomentumItems, smallGlaceSourceMatches, smallGlaceType],
-);
-const afterFocusSmallGlace = React.useMemo(
-  () => (afterSmallGlaceWinners[0]?.match.id ? afterSmallGlaceWinners[0].match.id : null),
-  [afterSmallGlaceWinners],
-);
+  // R4 : phrases publiques du bandeau (En cours / Dernier résultat / À suivre).
+  const tickerItems = React.useMemo(() => phrasesBandeau(matches5v5, structure), [matches5v5, structure]);
 
   React.useEffect(() => {
     recomputeLayout();
@@ -1064,6 +880,7 @@ const afterFocusSmallGlace = React.useMemo(
     selectedTeam?.name,
     selectedTeam?.logoUrl,
     teamActivite?.libelle,
+    tickerItems.length,
   ]);
 
   return (
@@ -1129,6 +946,7 @@ const afterFocusSmallGlace = React.useMemo(
           </div>
         )}
           </section>
+          {tickerItems.length > 0 && (
           <section className="mt-2 overflow-hidden rounded-lg border border-slate-700/80 bg-slate-950/75 px-3 py-2" data-testid="home-focus-ticker">
             <style>{`
               .home-ticker-track {
@@ -1150,6 +968,7 @@ const afterFocusSmallGlace = React.useMemo(
               ))}
             </div>
           </section>
+          )}
         </div>
       </div>
 
@@ -1162,14 +981,26 @@ const afterFocusSmallGlace = React.useMemo(
         <div className="max-w-6xl mx-auto h-full overflow-y-auto space-y-6 pb-24 md:pb-6">
           <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-4" data-testid="home-now">
             <div data-testid="home-momentum" className="space-y-4">
-              <>
-                {state === "avant" && <CompactLine title="5v5" icon={icon5v5} items={beforeUpcoming5v5.map((m) => ({ match: m }))} testId="home-now-5v5" cardTestIdPrefix="home-momentum-card" focusId={beforeFocus5v5} focusTestId="home-momentum-focus" autoFocusIndex={0} gridJustify onSelect={makeSelectHandler(beforeUpcoming5v5)} />}
-                {state === "pendant" && <CompactLine title="5v5" icon={icon5v5} items={ordered5v5.map((m) => ({ match: m }))} testId="home-now-5v5" cardTestIdPrefix="home-momentum-card" focusId={focusId5v5} focusTestId="home-momentum-focus" autoFocusIndex={autoIndex5v5} gridJustify onSelect={makeSelectHandler(ordered5v5)} />}
-                {state === "apres" && <CompactLine title="5v5" icon={icon5v5} items={afterRecent5v5.map((m) => ({ match: m }))} testId="home-now-5v5" cardTestIdPrefix="home-momentum-card" autoFocusIndex={afterRecent5v5.length > 0 ? afterRecent5v5.length - 1 : -1} autoFocusAlign="end" focusId={focusIdApres5v5} focusTestId="home-momentum-focus" focusTone="blue" gridJustify onSelect={makeSelectHandler(afterRecent5v5)} />}
-                {smallGlaceState === "avant" && <CompactLine title={smallGlaceLabelValue} icon={smallGlaceIcon(smallGlaceMode)} items={beforeUpcomingSmallGlace} testId="home-challenge-compact" cardTestIdPrefix="home-momentum-card" focusId={beforeFocusSmallGlace} focusTestId="home-momentum-focus" gridJustify onSelect={makeSelectHandler(beforeUpcomingSmallGlace.map((item) => item.match))} />}
-                {smallGlaceState === "pendant" && <CompactLine title={smallGlaceLabelValue} icon={smallGlaceIcon(smallGlaceMode)} items={orderedSmallGlace} testId="home-now-smallglace" cardTestIdPrefix="home-momentum-card" focusId={focusIdSmallGlace} focusTestId="home-momentum-focus" autoFocusIndex={autoIndexSmallGlace} gridJustify onSelect={makeSelectHandler(orderedSmallGlaceMatches)} />}
-                {smallGlaceState === "apres" && <CompactLine title={smallGlaceLabelValue} icon={smallGlaceIcon(smallGlaceMode)} items={afterSmallGlaceWinners} testId="home-challenge-compact" cardTestIdPrefix="home-momentum-card" focusId={afterFocusSmallGlace} focusTestId="home-momentum-focus" gridJustify onSelect={makeSelectHandler(afterSmallGlaceWinners.map((item) => item.match))} />}
-              </>
+              {vuesBlocs.map((vue) => (
+                <div key={vue.cle} data-testid={`home-bloc-${vue.cle}`} data-etat={vue.etat}>
+                  <CompactLine
+                    title={vue.titre}
+                    icon={ICONE_BLOC[vue.cle]}
+                    items={vue.items}
+                    vide={vue.vide}
+                    testId={testIdListe(vue)}
+                    cardTestIdPrefix="home-momentum-card"
+                    focusId={vue.focusId}
+                    focusTestId="home-momentum-focus"
+                    autoFocusIndex={vue.autoFocusIndex}
+                    autoFocusAlign={vue.autoFocusAlign}
+                    focusTone={vue.focusTone}
+                    gridJustify
+                    structure={structure}
+                    onSelect={makeSelectHandler(vue.items.map((item) => item.match))}
+                  />
+                </div>
+              ))}
             </div>
           </section>
 
@@ -1199,8 +1030,8 @@ const afterFocusSmallGlace = React.useMemo(
             selectedTeamId={selectedTeam.id}
             focusTeamName={selectedTeam.name}
             onSelect={(id) => navigate(resolveMatchRoute(id))}
-            smallGlaceLabel={smallGlaceLabelValue}
-            smallGlaceType={smallGlaceType}
+            structure={structure}
+            avec3v3={aCompetition(structure, "3v3")}
             activite={teamActivite}
           />
         </section>

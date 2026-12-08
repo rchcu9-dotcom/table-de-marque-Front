@@ -2,12 +2,21 @@
 import React, { useState } from "react";
 import type { Match } from "../../api/match";
 import { resolveTeamLabel } from "../../utils/amicalTeams";
+import { heureCreneau } from "../../utils/formatCreneau";
+import { estLibellePlaceholder, libelleEquipe, libellePlaceholder } from "../../utils/libelles";
+import PastilleAttente from "../ds/PastilleAttente";
 
 /**
  * Logo d'équipe et petite carte de match de la page Tournoi 5v5 (extraits de
  * `Tournament5v5Page`, partagés par le rendu graphe et le repli legacy 2026).
  */
 export function Logo({ name, url, size = 32 }: { name: string; url?: string | null; size?: number }) {
+  // R2 (spec ux-libelles-placeholders-groupes-statuts) : pas d'initiales pour une équipe à déterminer.
+  if (estLibellePlaceholder(name)) return <PastilleAttente size={size} titre={libellePlaceholder(name)} />;
+  return <LogoEquipe name={name} url={url} size={size} />;
+}
+
+function LogoEquipe({ name, url, size = 32 }: { name: string; url?: string | null; size?: number }) {
   const [errored, setErrored] = useState(false);
   const initials = (name ?? "?").slice(0, 2).toUpperCase();
   if (url && !errored) {
@@ -36,14 +45,21 @@ export function SmallMatchCard({
   onSelect,
   refMap,
   testId,
+  horaire,
 }: {
   match: Match;
   onSelect?: (id: string) => void;
   refMap?: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
   testId?: string;
+  /** Libellé horaire déjà formaté (spec ux-dates-heures-multi-jours, Arch D4), HH:mm Paris par défaut. */
+  horaire?: string;
 }) {
-  const d = new Date(match.date);
-  const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const time = horaire ?? heureCreneau(match.date);
+  const nomA = libelleEquipe(resolveTeamLabel(match.teamA, match.date, match.jour));
+  const nomB = libelleEquipe(resolveTeamLabel(match.teamB, match.date, match.jour));
+  // Pas de fond de logo pour une équipe à déterminer (l'URL est dérivée du libellé d'attente).
+  const fondA = estLibellePlaceholder(match.teamA) ? null : match.teamALogo;
+  const fondB = estLibellePlaceholder(match.teamB) ? null : match.teamBLogo;
   const isScored =
     (match.status === "finished" || match.status === "ongoing") &&
     match.scoreA !== null &&
@@ -75,7 +91,7 @@ export function SmallMatchCard({
         <div
           className="absolute inset-y-0 left-0 w-1/3"
           style={{
-            backgroundImage: match.teamALogo ? `url(${match.teamALogo})` : undefined,
+            backgroundImage: fondA ? `url(${fondA})` : undefined,
             backgroundSize: "cover",
             backgroundPosition: "center",
             maskImage: "linear-gradient(90deg, rgba(0,0,0,0.75), rgba(0,0,0,0))",
@@ -88,7 +104,7 @@ export function SmallMatchCard({
         <div
           className="absolute inset-y-0 right-0 w-1/3"
           style={{
-            backgroundImage: match.teamBLogo ? `url(${match.teamBLogo})` : undefined,
+            backgroundImage: fondB ? `url(${fondB})` : undefined,
             backgroundSize: "cover",
             backgroundPosition: "center",
             maskImage: "linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.75))",
@@ -101,9 +117,9 @@ export function SmallMatchCard({
 
       <div className="relative flex items-center gap-2">
         <div className="flex items-center gap-1 min-w-0 justify-start flex-1">
-          <Logo name={resolveTeamLabel(match.teamA, match.date, match.jour)} url={match.teamALogo} size={20} />
+          <Logo name={nomA} url={match.teamALogo} size={20} />
           <span className={`text-[12px] leading-tight font-normal truncate block whitespace-nowrap ${winnerClass("A")}`}>
-            {resolveTeamLabel(match.teamA, match.date, match.jour)}
+            {nomA}
           </span>
         </div>
         <div className="flex-none w-20 text-center">
@@ -121,9 +137,9 @@ export function SmallMatchCard({
           <span
             className={`text-[12px] leading-tight font-normal truncate text-right block whitespace-nowrap ${winnerClass("B")}`}
           >
-            {resolveTeamLabel(match.teamB, match.date, match.jour)}
+            {nomB}
           </span>
-          <Logo name={resolveTeamLabel(match.teamB, match.date, match.jour)} url={match.teamBLogo} size={20} />
+          <Logo name={nomB} url={match.teamBLogo} size={20} />
         </div>
       </div>
     </div>

@@ -44,10 +44,9 @@ import ConnexionPage from "../pages/ConnexionPage";
 import ProfilPage from "../pages/ProfilPage";
 import AdminPage from "../pages/AdminPage";
 import GestionEquipesPage from "../pages/GestionEquipesPage";
-import SearchBar from "../components/ds/SearchBar";
 import Spinner from "../components/ds/Spinner";
-import type { SortConfig } from "../components/collections/List";
-import type { Match } from "../api/match";
+import SiCompetition from "../components/tournoi/SiCompetition";
+import ReserveOrganisateur from "./ReserveOrganisateur";
 
 function VersStatutInscription() {
   React.useEffect(() => marquerArriveeStatut(), []);
@@ -55,11 +54,6 @@ function VersStatutInscription() {
 }
 
 export default function AppRouter() {
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [sort, setSort] = React.useState<SortConfig<Match>>({
-    key: "date",
-    direction: "asc",
-  });
   const { etapeAccueil, etapeAccueilEnAttente, aUneCandidature, planningPublieAccueil } =
     useInscriptionSession();
   // Inscriptions clôturées mais planning non publié : toujours la présentation,
@@ -108,11 +102,12 @@ export default function AppRouter() {
           </LayoutRoot>
         }
       />
+      {/* Pages prototypes : organisateur seulement (spec ux-pages-et-liens-selon-formule R3). */}
       <Route
         path="/accueil-2"
         element={
           <LayoutRoot>
-            <Accueil2Page />
+            <ReserveOrganisateur><Accueil2Page /></ReserveOrganisateur>
           </LayoutRoot>
         }
       />
@@ -120,7 +115,7 @@ export default function AppRouter() {
         path="/accueil-2-broadcast"
         element={
           <LayoutRoot>
-            <Accueil2BroadcastPage />
+            <ReserveOrganisateur><Accueil2BroadcastPage /></ReserveOrganisateur>
           </LayoutRoot>
         }
       />
@@ -128,7 +123,7 @@ export default function AppRouter() {
         path="/accueil-2-premium"
         element={
           <LayoutRoot>
-            <Accueil2PremiumPage />
+            <ReserveOrganisateur><Accueil2PremiumPage /></ReserveOrganisateur>
           </LayoutRoot>
         }
       />
@@ -136,7 +131,7 @@ export default function AppRouter() {
         path="/accueil-2-kiosque"
         element={
           <LayoutRoot>
-            <Accueil2KiosquePage />
+            <ReserveOrganisateur><Accueil2KiosquePage /></ReserveOrganisateur>
           </LayoutRoot>
         }
       />
@@ -164,11 +159,12 @@ export default function AppRouter() {
           </LayoutRoot>
         }
       />
+      {/* Pages conditionnées à la formule : `SiCompetition` (spec ux-pages-et-liens-selon-formule R1). */}
       <Route
         path="/tournament/5v5"
         element={
           <LayoutRoot>
-            <Tournament5v5Page />
+            <SiCompetition type="5v5"><Tournament5v5Page /></SiCompetition>
           </LayoutRoot>
         }
       />
@@ -176,7 +172,7 @@ export default function AppRouter() {
         path="/challenge"
         element={
           <LayoutRoot>
-            <ChallengePage />
+            <SiCompetition type="challenge"><ChallengePage /></SiCompetition>
           </LayoutRoot>
         }
       />
@@ -184,7 +180,7 @@ export default function AppRouter() {
         path="/challenge/finale-combine"
         element={
           <LayoutRoot>
-            <ChallengeFinaleCombiPage />
+            <SiCompetition type="challenge"><ChallengeFinaleCombiPage /></SiCompetition>
           </LayoutRoot>
         }
       />
@@ -192,7 +188,7 @@ export default function AppRouter() {
         path="/challenge/finale-atelier-gardien"
         element={
           <LayoutRoot>
-            <ChallengeFinaleAtelierGardienPage />
+            <SiCompetition type="challenge"><ChallengeFinaleAtelierGardienPage /></SiCompetition>
           </LayoutRoot>
         }
       />
@@ -200,7 +196,7 @@ export default function AppRouter() {
         path="/challenge/atelier/:type"
         element={
           <LayoutRoot>
-            <ChallengeAtelierPage />
+            <SiCompetition type="challenge"><ChallengeAtelierPage /></SiCompetition>
           </LayoutRoot>
         }
       />
@@ -208,7 +204,7 @@ export default function AppRouter() {
         path="/challenge/equipe/:teamId"
         element={
           <LayoutRoot>
-            <ChallengeEquipePage />
+            <SiCompetition type="challenge"><ChallengeEquipePage /></SiCompetition>
           </LayoutRoot>
         }
       />
@@ -216,7 +212,7 @@ export default function AppRouter() {
         path="/challenge/:id"
         element={
           <LayoutRoot>
-            <ChallengeDetailPage />
+            <SiCompetition type="challenge"><ChallengeDetailPage /></SiCompetition>
           </LayoutRoot>
         }
       />
@@ -224,28 +220,16 @@ export default function AppRouter() {
         path="/tournament/3v3"
         element={
           <LayoutRoot>
-            <ThreeVThreePage />
+            <SiCompetition type="3v3"><ThreeVThreePage /></SiCompetition>
           </LayoutRoot>
         }
       />
       <Route
         path="/matches"
         element={
-          <LayoutRoot
-            topBarContent={
-              <SearchBar
-                value={searchQuery}
-                placeholder="Rechercher un match (equipe ou identifiant)"
-                onChange={setSearchQuery}
-                onReset={() => setSearchQuery("")}
-              />
-            }
-          >
-            <MatchListPage
-              searchQuery={searchQuery}
-              sort={sort}
-              onSortChange={setSort}
-            />
+          // Spec ux-liste-matchs-mobile R2 : la recherche vit dans la page (état dans l'URL).
+          <LayoutRoot>
+            <MatchListPage />
           </LayoutRoot>
         }
       />

@@ -98,6 +98,41 @@ describe("BadgesTournoi5v5 (A9, CA5, CA6)", () => {
   });
 });
 
+describe("BadgesTournoi5v5 — libellés (ux-page-tournoi-5v5-ergonomie R5)", () => {
+  const jours2 = [
+    { code: "J1", libelle: "Samedi" },
+    { code: "J2", libelle: "Dimanche" },
+  ];
+  const phases = [
+    { phaseId: 1, nom: "Brassage" },
+    { phaseId: 2, nom: "Finales" },
+  ];
+
+  it("rangées libellées « Jour : » et « Phase : », groupes ARIA nommés", () => {
+    render(<BadgesTournoi5v5 jours={jours2} jourSelectionne="J1" onSelectJour={vi.fn()} phases={phases} phaseSelectionnee={null} onSelectPhase={vi.fn()} />);
+    const jour = screen.getByRole("group", { name: "Jour" });
+    const phase = screen.getByRole("group", { name: "Phase" });
+    expect(jour).toBe(screen.getByTestId("badges-jours"));
+    expect(phase).toBe(screen.getByTestId("badges-phases"));
+    expect(jour.textContent).toBe("Jour :SamediDimanche");
+    expect(phase.textContent).toBe("Phase :ToutesBrassageFinales");
+  });
+
+  it("le libellé ne fait pas partie des boutons ni de leurs noms accessibles", () => {
+    render(<BadgesTournoi5v5 jours={jours2} jourSelectionne="J1" onSelectJour={vi.fn()} phases={phases} phaseSelectionnee={null} onSelectPhase={vi.fn()} />);
+    expect(within(screen.getByTestId("badges-jours")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Samedi", "Dimanche"]);
+    expect(screen.getByText("Jour :")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Phase :")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("rangée phase masquée (une seule phase) : pas de libellé « Phase : »", () => {
+    render(<BadgesTournoi5v5 jours={jours2} jourSelectionne="J1" onSelectJour={vi.fn()} phases={[phases[0]]} phaseSelectionnee={null} onSelectPhase={vi.fn()} />);
+    expect(screen.getByText("Jour :")).toBeInTheDocument();
+    expect(screen.queryByText("Phase :")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Phase" })).not.toBeInTheDocument();
+  });
+});
+
 describe("CarteGroupePoule", () => {
   const carte = () => sectionPoules().groupes[1]; // Groupe 2 (code B), une ligne en attente
 

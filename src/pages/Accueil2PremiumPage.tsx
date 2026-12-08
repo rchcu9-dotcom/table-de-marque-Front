@@ -1,5 +1,6 @@
 import React from "react";
 import { useInscriptionSession } from "../hooks/useInscriptionSession";
+import { NOM_TOURNOI_PAR_DEFAUT } from "../utils/navigation";
 
 type PremiumCard = {
   id: string;
@@ -55,7 +56,7 @@ const cardsSmallIce: PremiumCard[] = [
     teamB: "Challenge",
     leftLogo: "N",
     rightLogo: "C",
-    scoreOrTime: "Termine",
+    scoreOrTime: "Terminé",
     status: "finished",
   },
   {
@@ -79,7 +80,7 @@ const cardsSmallIce: PremiumCard[] = [
 ];
 
 const teams: TeamCard[] = [
-  { id: "t1", name: "Rennes Cormorans", shortName: "RC", detail: "Equipe suivie prioritaire" },
+  { id: "t1", name: "Rennes Cormorans", shortName: "RC", detail: "Équipe suivie prioritaire" },
   { id: "t2", name: "Le Havre Wildocks", shortName: "LH", detail: "Serie de 3 matchs solides" },
   { id: "t3", name: "Meyrin HC", shortName: "MY", detail: "Bloc defensif discipline" },
   { id: "t4", name: "Dammarie Bears", shortName: "DB", detail: "Bon rendement collectif" },
@@ -99,9 +100,9 @@ function Logo({ value }: { value: string }) {
 }
 
 function statusLabel(status: PremiumCard["status"]) {
-  if (status === "ongoing") return "En cours";
-  if (status === "finished") return "Termine";
-  return "A venir";
+  if (status === "ongoing") return "En direct";
+  if (status === "finished") return "Terminé";
+  return "À venir";
 }
 
 function statusTone(status: PremiumCard["status"]) {
@@ -153,7 +154,7 @@ function MomentumRow({ title, cards }: { title: string; cards: PremiumCard[] }) 
 
 export default function Accueil2PremiumPage() {
   const { edition } = useInscriptionSession();
-  const nomTournoi = edition?.nom ?? "Tournoi RCHC U11 2026";
+  const nomTournoi = edition?.nom ?? NOM_TOURNOI_PAR_DEFAUT;
 
   return (
     <div
@@ -196,7 +197,7 @@ export default function Accueil2PremiumPage() {
           <h2 className="mb-3 text-lg font-semibold text-slate-100">Aujourd&apos;hui</h2>
           <div className="grid gap-3 lg:grid-cols-3">
             <article className="rounded-xl border border-slate-700 bg-slate-900/80 p-3">
-              <p className="text-xs uppercase tracking-[0.14em] text-slate-400">Equipe suivie</p>
+              <p className="text-xs uppercase tracking-[0.14em] text-slate-400">Équipe suivie</p>
               <div className="mt-2 flex items-center gap-2">
                 <Logo value="RC" />
                 <span className="text-sm text-slate-100">Rennes Cormorans</span>
@@ -217,7 +218,7 @@ export default function Accueil2PremiumPage() {
         </section>
 
         <section className="rounded-2xl border border-slate-700 bg-slate-950/65 p-4 backdrop-blur-sm">
-          <h2 className="mb-3 text-lg font-semibold text-slate-100">Equipes</h2>
+          <h2 className="mb-3 text-lg font-semibold text-slate-100">Équipes</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {teams.map((team) => (
               <article

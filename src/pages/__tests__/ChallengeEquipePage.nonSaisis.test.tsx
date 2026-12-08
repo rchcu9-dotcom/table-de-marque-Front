@@ -174,10 +174,10 @@ describe("ChallengeEquipePage — joueurs non saisis", () => {
 
   it("la recherche filtre aussi les non saisis (accents ignorés)", () => {
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText("Recherche joueur/equipe"), { target: { value: "bob" } });
+    fireEvent.change(screen.getByPlaceholderText("Recherche joueur/équipe"), { target: { value: "bob" } });
     expect(screen.queryByTestId("challenge-non-saisi-atelier-vitesse-1")).not.toBeInTheDocument();
     expect(screen.getByTestId("challenge-non-saisi-atelier-vitesse-2")).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText("Recherche joueur/equipe"), { target: { value: "zzz" } });
+    fireEvent.change(screen.getByPlaceholderText("Recherche joueur/équipe"), { target: { value: "zzz" } });
     expect(screen.queryAllByText("Non saisi")).toHaveLength(0);
     expect(screen.getAllByText("Pas de joueur.").length).toBeGreaterThan(0);
   });
@@ -212,5 +212,22 @@ describe("ChallengeEquipePage — joueurs non saisis", () => {
     expect(within(screen.getByTestId("challenge-attempt-atelier-gardien-arret-3-0")).getByText("30.00 s, arrêts: 2")).toBeInTheDocument();
     expect(screen.queryByTestId("challenge-non-saisi-atelier-gardien-arret-3")).not.toBeInTheDocument();
     expect(screen.getByTestId("challenge-non-saisi-atelier-gardien-vitesse-3")).toBeInTheDocument();
+  });
+});
+
+// Spec ux-etats-vides-et-microcopie — R5 : icônes d'atelier du bundle, décoratives.
+describe("ChallengeEquipePage — icônes d'atelier (R5)", () => {
+  it("aucune vignette Google Drive en <img>, icônes alt vide et aria-hidden", () => {
+    const { container } = renderPage();
+
+    const srcs = Array.from(container.querySelectorAll("img")).map((i) => i.getAttribute("src") ?? "");
+    expect(srcs.some((s) => s.includes("drive.google.com/thumbnail"))).toBe(false);
+
+    const icones = screen.getAllByTestId(/^icone-atelier-/);
+    expect(icones.length).toBeGreaterThan(0);
+    icones.forEach((i) => {
+      expect(i).toHaveAttribute("alt", "");
+      expect(i).toHaveAttribute("aria-hidden", "true");
+    });
   });
 });

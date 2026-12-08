@@ -16,8 +16,8 @@ function neutralLabel(a: string, b: string): string {
 export function getLiveCommentary(match: Match | null): string {
   if (!match) return "Le tournoi va commencer.";
 
-  const teamA = match.teamA?.trim() || "Equipe A";
-  const teamB = match.teamB?.trim() || "Equipe B";
+  const teamA = match.teamA?.trim() || "Équipe A";
+  const teamB = match.teamB?.trim() || "Équipe B";
 
   if (!hasValidScore(match)) return "Informations de score indisponibles.";
 

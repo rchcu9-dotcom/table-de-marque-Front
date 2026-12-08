@@ -63,6 +63,7 @@ class MockEventSource {
 }
 
 const mockFetchLiveStatus = vi.mocked(fetchLiveStatus);
+const CHAINE_URL = "https://www.youtube.com/@rchc-tournoi";
 
 beforeEach(() => {
   mockFetchLiveStatus.mockReset();
@@ -78,6 +79,7 @@ afterEach(() => {
 describe("LivePage", () => {
   it("affiche le badge LIVE et l'iframe live au bootstrap quand un live est actif", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: true,
       liveEmbedUrl: "https://www.youtube.com/embed/live-id",
       fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
@@ -92,6 +94,7 @@ describe("LivePage", () => {
 
   it("n'affiche pas d'iframe live quand aucun live n'est actif", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/at3v7WepbDg",
     });
@@ -107,13 +110,17 @@ describe("LivePage", () => {
 
     render(<LivePage />);
 
-    await screen.findByTestId("youtube-channel-link");
+    await waitFor(() => expect(mockFetchLiveStatus).toHaveBeenCalled());
+    await screen.findByTestId("reel-iframe");
     expect(screen.queryByTestId("live-iframe")).not.toBeInTheDocument();
     expect(screen.queryByTestId("live-error")).not.toBeInTheDocument();
+    // R4 : sans statut, aucune chaîne connue → lien YouTube masqué.
+    expect(screen.queryByTestId("youtube-channel-link")).not.toBeInTheDocument();
   });
 
   it("applique un fallback silencieux quand sourceState=quota_exceeded", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       mode: "fallback",
       sourceState: "quota_exceeded",
@@ -129,6 +136,7 @@ describe("LivePage", () => {
 
   it("bascule fallback -> live sur event SSE enveloppe", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
     });
@@ -157,6 +165,7 @@ describe("LivePage", () => {
 
   it("bascule live -> fallback sur event SSE direct", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: true,
       liveEmbedUrl: "https://www.youtube.com/embed/live-id",
       fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
@@ -180,6 +189,7 @@ describe("LivePage", () => {
 
   it("active le polling apres erreur SSE puis le stoppe a la reconnexion", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
     });
@@ -216,6 +226,7 @@ describe("LivePage", () => {
 
   it("ignore un payload SSE invalide sans casser l'affichage courant", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
     });
@@ -236,6 +247,7 @@ describe("LivePage", () => {
 
   it("accepte aussi un payload direct sur l'event live_status", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
     });
@@ -257,6 +269,7 @@ describe("LivePage", () => {
 
   it("bascule live -> fallback via event live_status", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: true,
       mode: "live",
       liveVideoId: "live-id",
@@ -286,6 +299,7 @@ describe("LivePage", () => {
 
   it("affiche le bloc reel avec l'iframe pointant vers le bon embed Facebook", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/at3v7WepbDg",
     });
@@ -301,6 +315,7 @@ describe("LivePage", () => {
 
   it("affiche le lien 'Voir sur Facebook' pointant vers le reel", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/at3v7WepbDg",
     });
@@ -317,6 +332,7 @@ describe("LivePage", () => {
 
   it("affiche un live force comme un live normal", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: true,
       mode: "live",
       liveVideoId: "forced-live-id",
@@ -334,6 +350,7 @@ describe("LivePage", () => {
 
   it("reconnecte le stream apres timeout et garde une seule connexion active", async () => {
     mockFetchLiveStatus.mockResolvedValue({
+      channelUrl: CHAINE_URL,
       isLive: false,
       fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
     });
@@ -352,5 +369,109 @@ describe("LivePage", () => {
     expect(firstStream.closed).toBe(true);
     const activeStreams = MockEventSource.instances.filter((instance) => !instance.closed);
     expect(activeStreams).toHaveLength(1);
+  });
+});
+
+// Spec ux-etats-vides-et-microcopie — R3 (carte Diffusion vide masquée), R4 (chaîne YouTube configurée).
+describe("LivePage — états vides et chaîne YouTube", () => {
+  it("R4 : le lien YouTube vient de channelUrl, avec le @handle comme libellé", async () => {
+    mockFetchLiveStatus.mockResolvedValue({
+      isLive: false,
+      channelUrl: "https://www.youtube.com/@rchc-officiel",
+      fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
+    });
+
+    render(<LivePage />);
+
+    const lien = (await screen.findByTestId("youtube-channel-link")) as HTMLAnchorElement;
+    expect(lien.href).toBe("https://www.youtube.com/@rchc-officiel");
+    expect(lien).toHaveTextContent("@rchc-officiel");
+    expect(lien).toHaveAttribute("target", "_blank");
+  });
+
+  it("R4 : une URL /channel/… donne le libellé générique", async () => {
+    mockFetchLiveStatus.mockResolvedValue({
+      isLive: false,
+      channelUrl: "https://www.youtube.com/channel/UC123",
+      fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
+    });
+
+    render(<LivePage />);
+
+    const lien = await screen.findByTestId("youtube-channel-link");
+    expect(lien).toHaveTextContent("Chaîne YouTube du tournoi");
+  });
+
+  it.each([
+    ["null", null],
+    ["absent", undefined],
+    ["vide", "  "],
+    ["hors YouTube", "https://evil.example.com/@rchc"],
+  ])("R4 : channelUrl %s → lien YouTube masqué", async (_cas, channelUrl) => {
+    mockFetchLiveStatus.mockResolvedValue({
+      isLive: false,
+      channelUrl,
+      fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
+    });
+
+    render(<LivePage />);
+
+    await waitFor(() => expect(mockFetchLiveStatus).toHaveBeenCalled());
+    await screen.findByTestId("reel-iframe");
+    expect(screen.queryByTestId("youtube-channel-link")).not.toBeInTheDocument();
+  });
+
+  it("R4 : aucune trace du handle personnel codé en dur", async () => {
+    mockFetchLiveStatus.mockResolvedValue({
+      isLive: false,
+      channelUrl: null,
+      fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
+    });
+
+    const { container } = render(<LivePage />);
+    await waitFor(() => expect(mockFetchLiveStatus).toHaveBeenCalled());
+
+    expect(container.innerHTML).not.toContain("titouankerogues");
+  });
+
+  it("R3 : hors direct, pas de carte « Diffusion »", async () => {
+    mockFetchLiveStatus.mockResolvedValue({
+      isLive: false,
+      channelUrl: CHAINE_URL,
+      fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
+    });
+
+    render(<LivePage />);
+    await screen.findByTestId("youtube-channel-link");
+
+    expect(screen.queryByRole("heading", { name: "Diffusion" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("live-iframe")).not.toBeInTheDocument();
+  });
+
+  it("R3 : en direct, la carte « Diffusion » apparaît avec l'iframe", async () => {
+    mockFetchLiveStatus.mockResolvedValue({
+      isLive: true,
+      channelUrl: CHAINE_URL,
+      liveEmbedUrl: "https://www.youtube.com/embed/live-id",
+      fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
+    });
+
+    render(<LivePage />);
+
+    expect(await screen.findByRole("heading", { name: "Diffusion" })).toBeInTheDocument();
+    expect(screen.getByTestId("live-iframe")).toBeInTheDocument();
+  });
+
+  it("R3 : isLive sans liveEmbedUrl → pas de carte « Diffusion »", async () => {
+    mockFetchLiveStatus.mockResolvedValue({
+      isLive: true,
+      channelUrl: CHAINE_URL,
+      fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
+    });
+
+    render(<LivePage />);
+    await screen.findByTestId("youtube-channel-link");
+
+    expect(screen.queryByRole("heading", { name: "Diffusion" })).not.toBeInTheDocument();
   });
 });
