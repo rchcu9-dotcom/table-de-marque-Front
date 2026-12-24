@@ -15,6 +15,7 @@ type MessageField =
   | "msgPaiementAttendu"
   | "msgChequeInfo1"
   | "msgChequeInfo2"
+  | "msgPaiementAttenduNote"
   | "msgInscriptionConfirmee"
   | "msgRenseigneJoueurs";
 
@@ -94,6 +95,11 @@ const MESSAGE_GROUPS: MessageGroup[] = [
         field: "msgChequeInfo2",
         label: "Informations chèque (2)",
         hint: "Affiché juste sous « Informations chèque (1) » (mêmes statuts).",
+      },
+      {
+        field: "msgPaiementAttenduNote",
+        label: "Note paiement attendu (urgence / non-remboursement)",
+        hint: "Affiché sous les informations chèque (mêmes statuts) et repris dans le mail. Jetons : {{frais}}, {{nbEquipes}}.",
       },
       {
         field: "msgInscriptionConfirmee",

@@ -37,3 +37,31 @@ describe("CarteActivite — horaire incertain", () => {
     expect(screen.queryByTestId("horaire-incertain")).not.toBeInTheDocument();
   });
 });
+
+// Spec ux-libelles-placeholders-groupes-statuts, D10 / G1 : nom d'équipe nettoyé (R1, CA1).
+describe("CarteActivite — libellé d'équipe", () => {
+  it("affiche un placeholder à l'ancien format sans « Groupe », sans lien", () => {
+    rendre({ ...REPAS, equipeId: null, equipeNom: "1er Groupe Poule A" });
+    const carte = screen.getByTestId("carte-activite");
+    expect(carte).toHaveTextContent("1er Poule A");
+    expect(carte.textContent).not.toMatch(/Groupe Poule/);
+    expect(carte.tagName).toBe("DIV");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("nettoie aussi « Vainqueur Groupe Demi-finale 1 »", () => {
+    rendre({ ...REPAS, equipeId: null, equipeNom: "Vainqueur Groupe Demi-finale 1" });
+    expect(screen.getByTestId("carte-activite")).toHaveTextContent("Vainqueur Demi-finale 1");
+  });
+
+  it("laisse un placeholder au nouveau format inchangé", () => {
+    rendre({ ...REPAS, equipeId: null, equipeNom: "2e Poule B" });
+    expect(screen.getByText("2e Poule B")).toBeInTheDocument();
+  });
+
+  it("garde le nom et le lien vers la fiche d'une équipe réelle", () => {
+    rendre(REPAS);
+    expect(screen.getByText("Champigny")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/teams/Champigny");
+  });
+});

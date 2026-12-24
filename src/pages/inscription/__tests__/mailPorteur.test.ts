@@ -335,3 +335,106 @@ describe("preparerLienMail — seuil de longueur (critère 15)", () => {
     expect(lien.texteACopier).toHaveLength(700);
   });
 });
+
+// Spec ajouter-dans-mails-paiement-attendu-note-merci-de-confirmer- (CA1, CA3, CA4, CA7).
+describe("composerMailPorteur — note paiement attendu", () => {
+  const NOTE_2027 = [
+    "NOTE : merci de confirmer rapidement votre inscription par le virement, car de nombreuses équipes sont sur liste d'attente.",
+    "NOTE 2 : tout versement des frais d'inscription est définitif et aucun remboursement ne sera possible, afin de garantir un tableau à {{nbEquipes}} équipes. Merci de votre compréhension.",
+  ].join("\n\n");
+  const NOTE_INTERPOLEE = NOTE_2027.replace("{{nbEquipes}}", "12");
+  const MESSAGES = {
+    nbPlacesMax: 12,
+    msgPaiementAttendu: "Principal {{frais}}",
+    msgChequeInfo1: "Un",
+    msgChequeInfo2: "Deux",
+    msgPaiementAttenduNote: NOTE_2027,
+  };
+
+  it.each<StatutInscription>(["RESERVEE", "PAIEMENT_ATTENDU"])(
+    "%s : principal, chèque 1, chèque 2, les deux notes, puis la mention RIB (CA1)",
+    (statut) => {
+      const { texte } = composer(statut, { ...MESSAGES, hasImageRib: true });
+      expect(texte).toMatch(
+        new RegExp(`^Principal 300,00.€\\n\\nUn\\n\\nDeux\\n\\n`),
+      );
+      expect(texte.endsWith(`\n\n${NOTE_INTERPOLEE}\n\n${MENTION_RIB}`)).toBe(true);
+    },
+  );
+
+  it("sans RIB, le mail se termine par la note", () => {
+    expect(composer("PAIEMENT_ATTENDU", MESSAGES).texte.endsWith(NOTE_INTERPOLEE)).toBe(true);
+  });
+
+  it("aucun jeton ne subsiste et « 12 équipes » vient de nbPlacesMax (CA3)", () => {
+    const { texte } = composer("PAIEMENT_ATTENDU", { ...MESSAGES, nbPlacesMax: 10 });
+    expect(texte).toContain("un tableau à 10 équipes");
+    expect(texte).not.toMatch(/\{\{\w+\}\}/);
+  });
+
+  it.each([[null], ["   "]])("note %j : corps identique à l'actuel (CA5)", (valeur) => {
+    const sansNote = composer("PAIEMENT_ATTENDU", { ...MESSAGES, msgPaiementAttenduNote: undefined }).texte;
+    expect(
+      composer("PAIEMENT_ATTENDU", { ...MESSAGES, msgPaiementAttenduNote: valeur as string }).texte,
+    ).toBe(sansNote);
+    expect(sansNote).toMatch(/^Principal 300,00.€\n\nUn\n\nDeux$/);
+  });
+
+  it.each<StatutInscription>([
+    "CANDIDATE",
+    "LISTE_ATTENTE",
+    "VALIDEE",
+    "DOSSIER_EN_COURS",
+    "DOSSIER_COMPLET",
+    "REFUSEE",
+  ])("%s : le mail ne contient pas la note (CA4)", (statut) => {
+    expect(composer(statut, MESSAGES).texte).not.toContain("remboursement");
+  });
+
+  it("le lien mailto encode la note (sauts de ligne en CRLF) quand il reste sous le seuil", () => {
+    const mail = composer("PAIEMENT_ATTENDU", {
+      nbPlacesMax: 12,
+      msgPaiementAttendu: "P",
+      msgPaiementAttenduNote: "Vite.\n\nTableau à {{nbEquipes}} équipes.",
+    });
+    const lien = preparerLienMail(mail);
+    expect(lien.texteACopier).toBeNull();
+    expect(lien.href).toContain(encodeURIComponent("Vite.\r\n\r\nTableau à 12 équipes."));
+  });
+
+  const composerMail2027 = (complement: Partial<Edition> = {}) =>
+    composer("PAIEMENT_ATTENDU", {
+      ...MESSAGES,
+      hasImageRib: true,
+      msgPaiementAttendu:
+        "Merci pour l'inscription de ton équipe à notre tournoi. Nous sommes heureux de pouvoir vous compter parmi nous lors de notre prochaine édition ! Afin de valider DEFINITIVEMENT l'inscription de ton équipe, il faudrait nous faire parvenir a minima le paiement des frais d'inscription. Ce paiement peut se faire par chèque ou par virement.",
+      msgChequeInfo1: "Le chèque ou le virement d'inscription s'élevant à 300 €",
+      msgChequeInfo2:
+        'est à libéller au nom du "Rennes Cormorans Hockey Club" et doit être envoyé à l\'adresse postale : "Rennes Cormorans Hockey Club, Le Blizz, 8 Avenue des Gayeulles, 35700 RENNES". \nSi vous optez pour un virement, le RIB se trouve ci après.',
+      ...complement,
+    });
+
+  it("avec les textes 2027 réels de la base de test, le mail reste pré-rempli, note et RIB compris", () => {
+    // Textes msg_* de l'édition 2027 relus en base de test le 2026-12-13 : 1663 caractères encodés.
+    const mail = composerMail2027();
+    expect(construireMailto(mail).length).toBeLessThanOrEqual(LONGUEUR_MAX_MAILTO);
+
+    const lien = preparerLienMail(mail);
+    expect(lien.texteACopier).toBeNull();
+    expect(lien.href).toContain(encodeURIComponent("un tableau à 12 équipes"));
+  });
+
+  it("au-delà de 1800 caractères encodés, bascule en copier/coller, note comprise (CA7)", () => {
+    const mail = composerMail2027({
+      msgChequeInfo1: "Le chèque ou le virement d'inscription s'élevant à 300 €, à régler sous huit jours.",
+      msgPaiementAttenduNote: `${NOTE_2027}\n\nNOTE 3 : en cas de désistement, prévenez l'organisation au plus tôt.`,
+    });
+    expect(construireMailto(mail).length).toBeGreaterThan(LONGUEUR_MAX_MAILTO);
+
+    const lien = preparerLienMail(mail);
+    expect(lien.href).not.toContain("body=");
+    expect(lien.href).toContain("subject=");
+    expect(lien.texteACopier).toContain(NOTE_INTERPOLEE);
+    expect(lien.texteACopier?.endsWith(MENTION_RIB)).toBe(true);
+  });
+});

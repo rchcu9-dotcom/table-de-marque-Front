@@ -3,7 +3,7 @@ import type {
   EditionEtape,
   StatutInscription,
 } from '../../api/types/inscription.types';
-import { interpolerMsgPaiementAttendu } from '../../utils/msgPaiementAttendu';
+import { interpolerMessageEdition } from '../../utils/msgPaiementAttendu';
 import { msgOr } from '../../utils/msgOr';
 
 export type EditionMessages = Pick<
@@ -14,11 +14,14 @@ export type EditionMessages = Pick<
   | 'msgPaiementAttendu'
   | 'msgChequeInfo1'
   | 'msgChequeInfo2'
+  | 'msgPaiementAttenduNote'
   | 'msgInscriptionConfirmee'
   | 'msgRenseigneJoueurs'
   | 'msgInscriptionValidee'
   | 'msgEquipeRefusee'
->;
+> &
+  // Facultatif : seul le jeton {{nbEquipes}} en dépend (laissé tel quel si absent).
+  Partial<Pick<Edition, 'nbPlacesMax'>>;
 
 const MESSAGE_DOSSIERS_VERROUILLES =
   'Le tournoi a démarré, les dossiers ne sont plus modifiables.';
@@ -63,14 +66,22 @@ const MESSAGES_PAR_STATUT: Record<
   ],
 };
 
+// Ordre : paiement attendu, infos chèque 1 et 2, puis la note (urgence / non-remboursement).
+// La mention RIB, propre au mail, est ajoutée après par composerMailPorteur.
 function messagesPaiement(edition: EditionMessages | null) {
+  const jetons = {
+    fraisInscription: edition?.fraisInscription ?? 0,
+    nbPlacesMax: edition?.nbPlacesMax,
+  };
   return [
-    interpolerMsgPaiementAttendu(
+    interpolerMessageEdition(
       msgOr(edition?.msgPaiementAttendu, 'Paiement attendu.'),
-      edition?.fraisInscription ?? 0,
+      jetons,
     ),
     edition?.msgChequeInfo1,
     edition?.msgChequeInfo2,
+    // Pas de texte par défaut : note vide = aucun paragraphe (filtre de messageParcours).
+    interpolerMessageEdition(edition?.msgPaiementAttenduNote ?? '', jetons),
   ];
 }
 

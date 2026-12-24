@@ -185,3 +185,89 @@ describe("Verrouillage à l'étape TOURNOI_DEMARRE (critère 5)", () => {
     ]);
   });
 });
+
+// Spec ajouter-dans-mails-paiement-attendu-note-merci-de-confirmer- (P4, CA1–CA5).
+describe("messageParcours — note paiement attendu (msgPaiementAttenduNote)", () => {
+  const NOTE = "NOTE : confirmez vite.\n\nNOTE 2 : tableau à {{nbEquipes}} équipes, frais {{frais}}.";
+  const complet = (valeurs: Partial<EditionMessages> = {}) =>
+    edition({
+      nbPlacesMax: 12,
+      msgPaiementAttendu: "Principal",
+      msgChequeInfo1: "Un",
+      msgChequeInfo2: "Deux",
+      msgPaiementAttenduNote: NOTE,
+      ...valeurs,
+    });
+
+  it.each<StatutInscription>(["RESERVEE", "PAIEMENT_ATTENDU"])(
+    "%s : note en 4e position, après chèque 2, jetons interpolés (CA1, CA3)",
+    (statut) => {
+      const paragraphes = messageParcours(statut, complet(), "INSCRIPTIONS_OUVERTES");
+      expect(paragraphes).toHaveLength(4);
+      expect(paragraphes.slice(0, 3)).toEqual(["Principal", "Un", "Deux"]);
+      expect(paragraphes[3]).toMatch(
+        /^NOTE : confirmez vite\.\n\nNOTE 2 : tableau à 12 équipes, frais 300,00.€\.$/,
+      );
+    },
+  );
+
+  it("la note reste un seul paragraphe (son saut de ligne interne est conservé)", () => {
+    const [, , , note] = messageParcours("PAIEMENT_ATTENDU", complet(), null);
+    expect(note.split("\n\n")).toHaveLength(2);
+  });
+
+  it("la note suit le message principal même sans infos chèque", () => {
+    expect(
+      messageParcours(
+        "PAIEMENT_ATTENDU",
+        complet({ msgChequeInfo1: undefined, msgChequeInfo2: "  ", msgPaiementAttenduNote: "Vite" }),
+        null,
+      ),
+    ).toEqual(["Principal", "Vite"]);
+  });
+
+  it("la note s'ajoute aussi au repli « Paiement attendu. »", () => {
+    expect(
+      messageParcours(
+        "RESERVEE",
+        edition({ msgPaiementAttenduNote: "Vite" }),
+        null,
+      ),
+    ).toEqual(["Paiement attendu.", "Vite"]);
+  });
+
+  it.each([[""], ["   "], ["\n\n"], [null], [undefined]])(
+    "aucun paragraphe ajouté quand la note vaut %j (CA5)",
+    (valeur) => {
+      expect(
+        messageParcours(
+          "PAIEMENT_ATTENDU",
+          complet({ msgPaiementAttenduNote: valeur as string }),
+          null,
+        ),
+      ).toEqual(["Principal", "Un", "Deux"]);
+    },
+  );
+
+  it("sans nbPlacesMax, le jeton {{nbEquipes}} n'est pas remplacé", () => {
+    const [, , , note] = messageParcours(
+      "PAIEMENT_ATTENDU",
+      complet({ nbPlacesMax: undefined }),
+      null,
+    );
+    expect(note).toContain("{{nbEquipes}}");
+  });
+
+  it.each<StatutInscription>([
+    "CANDIDATE",
+    "LISTE_ATTENTE",
+    "VALIDEE",
+    "DOSSIER_EN_COURS",
+    "DOSSIER_COMPLET",
+    "REFUSEE",
+  ])("%s ne contient jamais la note (CA4)", (statut) => {
+    for (const etape of ["INSCRIPTIONS_OUVERTES", "TOURNOI_DEMARRE"] as EditionEtape[]) {
+      expect(messageParcours(statut, complet(), etape).join("\n")).not.toContain("NOTE");
+    }
+  });
+});

@@ -1049,6 +1049,7 @@ export async function startMockBack(
             match_but: 0,
             match_penalite: 0,
             match_preparation: 0,
+            match_evenements: 0,
           },
         });
         const basculeUrl = url.match(/^\/planning\/1\/saison\/bascules\/(\d+)\/([a-z-]+)$/);

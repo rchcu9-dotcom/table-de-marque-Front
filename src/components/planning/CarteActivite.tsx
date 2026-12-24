@@ -5,6 +5,7 @@ import iconChallenge from "../../assets/icons/nav/challenge.png";
 import iconActivite from "../../assets/icons/nav/planning.png";
 import { estActiviteChallenge } from "../../utils/structureTournoi";
 import { MENTION_HORAIRE_INCERTAIN, plageHoraire } from "../../utils/planningItems";
+import { libelleEquipe } from "../../utils/libelles";
 
 const DATE_COURTE = new Intl.DateTimeFormat("fr-FR", {
   weekday: "short",
@@ -36,7 +37,7 @@ export default function CarteActivite({ creneau, couleur }: Props) {
         <span>{DATE_COURTE.format(new Date(creneau.debut))}</span>
       </div>
       <div className="flex items-center justify-between gap-3">
-        <div className="text-sm font-semibold text-slate-100 truncate">{creneau.equipeNom}</div>
+        <div className="text-sm font-semibold text-slate-100 truncate">{libelleEquipe(creneau.equipeNom)}</div>
         <div className="w-28 flex-shrink-0 text-center text-xs text-slate-300">
           {plageHoraire(creneau.debut, creneau.fin)}
         </div>

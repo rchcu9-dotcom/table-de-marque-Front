@@ -737,3 +737,84 @@ describe("ParametresInscriptionPage — paramètres figés dès l'ouverture (spe
     expect(await screen.findByText(MESSAGE_INSCRIPTION_FIGEE)).toBeInTheDocument();
   });
 });
+
+// Spec ajouter-dans-mails-paiement-attendu-note-merci-de-confirmer- (P6, CA6).
+describe("ParametresInscriptionPage — note paiement attendu", () => {
+  const LIBELLE = /^Note paiement attendu \(urgence \/ non-remboursement\)/;
+  const NOTE = "NOTE : vite.\n\nNOTE 2 : tableau à {{nbEquipes}} équipes.";
+
+  function givenEdition(patch: Partial<Edition> = {}) {
+    mockUseInscriptionSession.mockReturnValue({
+      role: "ORGANISATEUR",
+      token: "test-token",
+      edition: { ...EDITION_MOCK, ...patch },
+      isLoading: false,
+    });
+  }
+
+  function ouvrirMessages() {
+    fireEvent.click(screen.getByRole("button", { name: /Messages du parcours d'inscription/ }));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseEditionEnPreparation.mockReturnValue({ data: null });
+    (api.updateEdition as ReturnType<typeof vi.fn>).mockResolvedValue(EDITION_MOCK);
+  });
+
+  it("pré-remplit le champ avec la note de l'édition", () => {
+    givenEdition({ msgPaiementAttenduNote: NOTE });
+    renderPage();
+    ouvrirMessages();
+    expect(screen.getByLabelText(LIBELLE)).toHaveValue(NOTE);
+  });
+
+  it("champ vide quand l'édition n'a pas de note", () => {
+    givenEdition();
+    renderPage();
+    ouvrirMessages();
+    expect(screen.getByLabelText(LIBELLE)).toHaveValue("");
+  });
+
+  it("enregistre la note saisie dans le PATCH", async () => {
+    givenEdition();
+    renderPage();
+    ouvrirMessages();
+    fireEvent.change(screen.getByLabelText(LIBELLE), { target: { value: NOTE } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() =>
+      expect(api.updateEdition).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ msgPaiementAttenduNote: NOTE }),
+        "test-token",
+      ),
+    );
+  });
+
+  it("vider la note envoie une chaîne vide (comme les autres messages)", async () => {
+    givenEdition({ msgPaiementAttenduNote: NOTE });
+    renderPage();
+    ouvrirMessages();
+    fireEvent.change(screen.getByLabelText(LIBELLE), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() =>
+      expect(api.updateEdition).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ msgPaiementAttenduNote: "" }),
+        "test-token",
+      ),
+    );
+  });
+
+  it("INSCRIPTIONS_OUVERTES : la note est lisible mais non modifiable (verrou inchangé, décision Arch)", () => {
+    givenEdition({ etape: "INSCRIPTIONS_OUVERTES", msgPaiementAttenduNote: NOTE });
+    renderPage();
+    ouvrirMessages();
+    const champ = screen.getByLabelText(LIBELLE);
+    expect(champ).toHaveValue(NOTE);
+    expect(champ).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: "Enregistrer" })).toBeNull();
+  });
+});

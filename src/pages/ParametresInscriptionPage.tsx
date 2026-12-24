@@ -47,6 +47,7 @@ function buildPayloadFromEdition(edition: Edition): UpdateEditionPayload {
     msgPaiementAttendu: edition.msgPaiementAttendu ?? "",
     msgChequeInfo1: edition.msgChequeInfo1 ?? "",
     msgChequeInfo2: edition.msgChequeInfo2 ?? "",
+    msgPaiementAttenduNote: edition.msgPaiementAttenduNote ?? "",
     msgInscriptionConfirmee: edition.msgInscriptionConfirmee ?? "",
     msgRenseigneJoueurs: edition.msgRenseigneJoueurs ?? "",
   };

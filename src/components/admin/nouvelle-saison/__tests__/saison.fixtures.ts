@@ -11,6 +11,7 @@ export const COMPTEURS_2026: Record<string, number> = {
   match_but: 40,
   match_penalite: 12,
   match_preparation: 3,
+  match_evenements: 90,
 };
 
 export function bascule(over: Partial<BasculeSaison> = {}): BasculeSaison {

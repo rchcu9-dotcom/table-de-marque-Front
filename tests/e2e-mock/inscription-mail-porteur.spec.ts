@@ -134,4 +134,47 @@ test.describe("Mail au porteur (organisateur)", () => {
       await zone.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd)),
     ).toBe(texte);
   });
+
+  // Spec ajouter-dans-mails-paiement-attendu-note-merci-de-confirmer- (CA1, CA3, CA4).
+  const NOTE =
+    "NOTE : merci de confirmer rapidement votre inscription par le virement, car de nombreuses équipes sont sur liste d'attente.\n\nNOTE 2 : tout versement des frais d'inscription est définitif et aucun remboursement ne sera possible, afin de garantir un tableau à {{nbEquipes}} équipes. Merci de votre compréhension.";
+  const MESSAGES_PAIEMENT = {
+    msgPaiementAttendu: "Merci de régler {{frais}}.",
+    msgChequeInfo1: "Chèque à l'ordre du RCHC.",
+    msgChequeInfo2: "Envoi au trésorier.",
+    msgPaiementAttenduNote: NOTE,
+    nbPlacesMax: 12,
+  };
+
+  test("après « Accepté », le mail paiement attendu porte la note, après les infos chèque (CA1, CA3)", async ({ page }) => {
+    await ouvrir(page, { edition: MESSAGES_PAIEMENT });
+
+    await page.getByRole("button", { name: "Accepté" }).click();
+
+    await expect(lienMail(page)).toHaveAttribute(
+      "title",
+      "Votre place au tournoi RCHC U11 : paiement attendu",
+    );
+    expect(mock.getCandidatures()[0].statut).toBe("PAIEMENT_ATTENDU");
+
+    const mail = await lireMail(lienMail(page));
+    const corps = mail.champs.body.replace(/\r\n/g, "\n");
+    const note = NOTE.replace("{{nbEquipes}}", "12");
+    expect(corps).toMatch(/^Merci de régler 120,00.€\.\n\nChèque à l'ordre du RCHC\.\n\nEnvoi au trésorier\.\n\n/);
+    expect(corps.endsWith(note)).toBe(true);
+    expect(corps).not.toMatch(/\{\{\w+\}\}/);
+    // Encodage du lien : sauts de ligne en %0D%0A, pas de « + » pour les espaces.
+    expect(mail.href).toContain(encodeURIComponent("un tableau à 12 équipes"));
+    expect(mail.href).not.toContain("+");
+  });
+
+  test("en liste d'attente, le mail ne contient pas la note (CA4)", async ({ page }) => {
+    await ouvrir(page, {
+      candidatures: [candidature({ statut: "LISTE_ATTENTE" })],
+      edition: MESSAGES_PAIEMENT,
+    });
+
+    const mail = await lireMail(lienMail(page));
+    expect(mail.champs.body).not.toContain("remboursement");
+  });
 });

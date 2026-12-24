@@ -70,6 +70,8 @@ export type MockPenalite = {
 export type MockTdm = {
   close: () => Promise<void>;
   appels: Array<{ methode: string; url: string; corps: unknown; authorization?: string }>;
+  /** Toutes les requêtes reçues, lectures comprises (« GET /table-de-marque/agenda »). */
+  requetes: string[];
   etat: (n: number) => string;
   /** Change l'état live d'un match et le diffuse (événement match-live), comme le back. */
   emettreMatchLive: (n: number, etat: string, score1?: number, score2?: number) => void;
@@ -198,6 +200,13 @@ export async function startMockTdm(
     penalites?: Omit<MockPenalite, "createdAt">[];
     /** Feature 4 : validation par match. */
     validation?: Record<number, MockValidation>;
+    /**
+     * Feuille de match imprimable : numéros des joueurs par match (remplace `feuilles`),
+     * et coachs éventuels.
+     */
+    effectifs?: Record<number, { numeros1: number[]; numeros2: number[]; coachs?: boolean }>;
+    /** Validation déjà enregistrée (match VALIDE au démarrage). */
+    validationsInitiales?: Record<number, { initiales: string; valideAt: string; vainqueurTabEquipeId: number | null }>;
   } = {},
 ): Promise<MockTdm> {
   const role = options.role === undefined ? "TABLE_DE_MARQUE" : options.role;
@@ -217,7 +226,10 @@ export async function startMockTdm(
   const buts: MockBut[] = (options.buts ?? []).map((b) => ({ ...b, createdAt: creeLe }));
   const penalites: MockPenalite[] = (options.penalites ?? []).map((p) => ({ ...p, createdAt: creeLe }));
   let prochainId = 1000;
-  const validations = new Map<number, { initiales: string; valideAt: string; vainqueurTabEquipeId: number | null }>();
+  const validations = new Map<number, { initiales: string; valideAt: string; vainqueurTabEquipeId: number | null }>(
+    Object.entries(options.validationsInitiales ?? {}).map(([n, v]) => [Number(n), v]),
+  );
+  const requetes: string[] = [];
   const audit: MockAudit[] = [];
   let refusProchaineEcriture: { status: number; corps: unknown } | null = null;
   const equipesDe = (n: number) => [n * 10 + 1, n * 10 + 2] as const;
@@ -303,6 +315,7 @@ export async function startMockTdm(
       return;
     }
     const url = new URL(req.url ?? "/", "http://localhost");
+    requetes.push(`${req.method} ${url.pathname}`);
     const repondre = (status: number, corps: unknown) => {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(corps));
@@ -366,9 +379,17 @@ export async function startMockTdm(
       if (action === "live") return repondre(200, liveDe(n));
       if (action === "effectifs") {
         const [e1, e2] = equipesDe(n);
+        const special = options.effectifs?.[n];
+        const numeros: [number[], number[]] = special
+          ? [special.numeros1, special.numeros2]
+          : options.feuilles
+            ? NUMEROS_FEUILLE
+            : [[], []];
+        const coachs = (equipeId: number) =>
+          special?.coachs ? [{ id: equipeId, nom: `Coach${equipeId}`, prenom: "Alex" }] : [];
         return repondre(200, {
-          equipe1: { equipeId: e1, nom: mm.equipe1.nom, joueurs: options.feuilles ? joueursFeuille(e1, NUMEROS_FEUILLE[0]) : [], coachs: [] },
-          equipe2: { equipeId: e2, nom: mm.equipe2.nom, joueurs: options.feuilles ? joueursFeuille(e2, NUMEROS_FEUILLE[1]) : [], coachs: [] },
+          equipe1: { equipeId: e1, nom: mm.equipe1.nom, joueurs: joueursFeuille(e1, numeros[0]), coachs: coachs(e1) },
+          equipe2: { equipeId: e2, nom: mm.equipe2.nom, joueurs: joueursFeuille(e2, numeros[1]), coachs: coachs(e2) },
         });
       }
       if (!authentifie()) return repondre(401, { message: "Token manquant" });
@@ -595,6 +616,7 @@ export async function startMockTdm(
   await new Promise<void>((resolve) => server.listen(port, resolve));
   return {
     appels,
+    requetes,
     buts,
     penalites,
     audit,

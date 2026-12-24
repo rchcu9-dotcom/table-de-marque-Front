@@ -372,3 +372,54 @@ describe("VueResponsable après le passage à messagesParcours (critère 19)", (
     expect(within(container).queryByRole("button", { name: "Renseigner mon dossier" })).toBeNull();
   });
 });
+
+// Spec ajouter-dans-mails-paiement-attendu-note-merci-de-confirmer- (CA1, CA2, CA4).
+describe("Note paiement attendu : mail et écran du responsable identiques", () => {
+  const NOTE =
+    "NOTE : merci de confirmer rapidement.\n\nNOTE 2 : aucun remboursement, tableau à {{nbEquipes}} équipes.";
+  const NOTE_AFFICHEE =
+    "NOTE : merci de confirmer rapidement.\n\nNOTE 2 : aucun remboursement, tableau à 16 équipes.";
+
+  beforeEach(() => {
+    mockFetchEditionCourante.mockResolvedValue(baseEdition({ msgPaiementAttenduNote: NOTE }));
+  });
+
+  it.each(["RESERVEE", "PAIEMENT_ATTENDU"])(
+    "%s : le mail se termine par la note, affichée telle quelle au responsable, sous les infos chèque",
+    async (statut) => {
+      mockFetchToutesCandidatures.mockResolvedValue([baseCandidature({ statut })]);
+      rendrePage();
+      const texte = texteDuMail(await trouverLien());
+      expect(texte.endsWith(`${MESSAGES.msgChequeInfo2}\n\n${NOTE_AFFICHEE}`)).toBe(true);
+      cleanup();
+
+      role("RESPONSABLE_EQUIPE");
+      mockFetchMaCandidature.mockResolvedValue(baseCandidature({ statut }));
+      rendrePage();
+
+      const note = await screen.findByText(paragrapheExact(NOTE_AFFICHEE));
+      const cheque2 = screen.getByText(paragrapheExact(MESSAGES.msgChequeInfo2));
+      expect(cheque2.nextElementSibling).toBe(note);
+      // Paragraphe multi-lignes : sauts de ligne rendus ; infos chèque inchangées (critère 19).
+      expect(note).toHaveClass("text-slate-300", "whitespace-pre-line");
+      expect(cheque2).not.toHaveClass("whitespace-pre-line");
+    },
+  );
+
+  it.each(["CANDIDATE", "LISTE_ATTENTE", "VALIDEE", "DOSSIER_EN_COURS", "DOSSIER_COMPLET", "REFUSEE"])(
+    "%s : ni le mail ni l'écran ne contiennent la note (CA4)",
+    async (statut) => {
+      mockFetchToutesCandidatures.mockResolvedValue([baseCandidature({ statut })]);
+      rendrePage();
+      expect(texteDuMail(await trouverLien())).not.toContain("NOTE");
+      cleanup();
+
+      role("RESPONSABLE_EQUIPE");
+      mockFetchMaCandidature.mockResolvedValue(baseCandidature({ statut }));
+      const { container } = rendrePage();
+      await screen.findByText(/Rennes/);
+      await waitFor(() => expect(container.textContent).not.toMatch(/Chargement/));
+      expect(container.textContent).not.toContain("aucun remboursement");
+    },
+  );
+});

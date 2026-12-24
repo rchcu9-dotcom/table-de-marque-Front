@@ -305,6 +305,14 @@ describe("DernierResultatCard", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  // Spec prvoir-possibilit-dimprimer-chaque-feuille-de-match-avant-ap §2.1.
+  it("lien « Imprimer la feuille (après match) » dans un nouvel onglet", () => {
+    render(<DernierResultatCard match={agenda2027()[0] as ReturnType<typeof match>} />);
+    const lien = within(screen.getByTestId("dernier-resultat-28")).getByRole("link", { name: /Imprimer la feuille \(après match\)/ });
+    expect(lien).toHaveAttribute("href", "/table-de-marque/feuille/28?version=apres");
+    expect(lien).toHaveAttribute("target", "_blank");
+  });
+
   it("Annuler ferme le dialogue sans rouvrir", () => {
     const onRouvert = vi.fn();
     rendre(<DernierResultatCard match={match(28, "09:21", { etat: "VALIDE", resultatAcquis: true })} token="t" onRouvert={onRouvert} />);
@@ -338,6 +346,14 @@ describe("ProchainMatchCard", () => {
   it("sans surfaçage avant : pas de mention", () => {
     rendre(<ProchainMatchCard match={match(30, "10:35")} surfacage={null} token="t" />);
     expect(screen.queryByTestId("prochain-surfacage")).not.toBeInTheDocument();
+  });
+
+  // Spec prvoir-possibilit-dimprimer-chaque-feuille-de-match-avant-ap §2.1.
+  it("lien « Imprimer la feuille (avant match) » dans un nouvel onglet", () => {
+    rendre(<ProchainMatchCard match={match(30, "10:35")} surfacage={null} token="t" />);
+    const lien = within(screen.getByTestId("prochain-match-30")).getByRole("link", { name: /Imprimer la feuille \(avant match\)/ });
+    expect(lien).toHaveAttribute("href", "/table-de-marque/feuille/30?version=avant");
+    expect(lien).toHaveAttribute("target", "_blank");
   });
 });
 
@@ -538,6 +554,15 @@ describe("ModeEnDirect", () => {
     const journal = screen.getByRole("region", { name: "Journal" });
     expect(within(journal).getByRole("button", { name: "Supprimer" })).toBeDisabled();
     expect(within(journal).getByRole("button", { name: "Corriger" })).toBeDisabled();
+  });
+
+  // Spec prvoir-possibilit-dimprimer-chaque-feuille-de-match-avant-ap §2.1 : version choisie par la page.
+  it("lien « Feuille de match » sans version, dans un nouvel onglet", () => {
+    rendre(<ModeEnDirect match={rennesNantes} live={live("EN_COURS")} effectifs={effectifs} etat="EN_COURS" token="t" />);
+    const lien = screen.getByRole("link", { name: /Feuille de match/ });
+    expect(lien).toHaveAttribute("href", "/table-de-marque/feuille/29");
+    expect(lien).toHaveAttribute("target", "_blank");
+    expect(lien.getAttribute("rel")).toContain("noopener");
   });
 
   it("match terminé (non validé) : saisie autorisée (spec §2.1)", () => {

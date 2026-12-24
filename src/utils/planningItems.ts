@@ -2,6 +2,7 @@ import type { Match } from "../api/match";
 import type { CreneauActivitePublic, StructureTournoi } from "../api/tournoi";
 import { jourDeDate, type CleBadge } from "./structureTournoi";
 import type { ValeurCherchable } from "./recherche";
+import { libelleEquipe } from "./libelles";
 
 /**
  * Liste unifiée du planning : matchs et créneaux d'activité, fusionnés et
@@ -87,7 +88,11 @@ export type FiltresPlanning = {
 };
 
 function valeursCherchables(el: ElementPlanning): ValeurCherchable[] {
-  if (el.kind === "activite") return [el.creneau.activiteLabel, el.creneau.equipeNom];
+  if (el.kind === "activite") {
+    const { activiteLabel, equipeNom } = el.creneau;
+    // Libellé affiché (placeholder nettoyé, R1) en plus du libellé brut, comme pour /matches.
+    return [activiteLabel, equipeNom, libelleEquipe(equipeNom)];
+  }
   const m = el.match;
   return [m.teamA, m.teamB, m.pouleName, m.pouleCode, m.competitionType, m.surface];
 }

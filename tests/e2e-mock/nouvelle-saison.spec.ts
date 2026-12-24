@@ -64,6 +64,8 @@ test.describe("Garde-fou de confirmation et bascule de saison", () => {
     const purger = page.getByRole("button", { name: "Purger la saison sortante" });
     await expect(purger).toBeDisabled();
     await expect(page.getByRole("note")).toContainText("n'affichera plus les résultats de la saison sortante");
+    // ADR-009 : le journal des événements de match fait partie des tables annoncées.
+    await expect(page.getByRole("row", { name: /^Événements de match \d+$/ })).toBeVisible();
     await page.getByLabel(/Saisissez « PURGER »/).fill("PURGER");
     await purger.click();
 

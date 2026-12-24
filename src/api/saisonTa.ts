@@ -247,4 +247,5 @@ export const TABLES_PURGEES: { cle: string; libelle: string }[] = [
   { cle: 'match_but', libelle: 'Buts' },
   { cle: 'match_penalite', libelle: 'Pénalités' },
   { cle: 'match_preparation', libelle: 'Préparations de match' },
+  { cle: 'match_evenements', libelle: 'Événements de match' },
 ];

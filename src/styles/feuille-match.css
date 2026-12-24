@@ -1,0 +1,396 @@
+/*
+ * Feuille de match imprimable — /table-de-marque/feuille/:numMatch
+ * Spec : docs/specs/prvoir-possibilit-dimprimer-chaque-feuille-de-match-avant-ap.md (§2.5).
+ *
+ * Toutes les règles sont scopées sous les classes `fm-*`. À l'impression, la feuille utilise
+ * une PAGE NOMMÉE (`@page feuille-match`) : la règle `@page` anonyme de tournoi-infos.css
+ * (chargée sur tout le site) reste celle de /tournoi/infos et n'est pas modifiée ici.
+ *
+ * Écran : aperçu papier (blanc, noir, 210 mm max) sur le fond sombre du site.
+ */
+
+/* ================================ Écran ================================ */
+
+.fm-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 2rem;
+}
+
+.fm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 210mm;
+}
+
+.fm-actions-groupe {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fm-choix {
+  display: inline-flex;
+  border: 1px solid #475569;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.fm-choix button {
+  padding: 0.4rem 0.9rem;
+  font-size: 0.875rem;
+  background: transparent;
+  color: #e2e8f0;
+  border: 0;
+  cursor: pointer;
+}
+
+.fm-choix button[aria-pressed="true"] {
+  background: #e2e8f0;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.fm-choix button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fm-bouton {
+  padding: 0.45rem 1.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid #22c55e;
+  background: #22c55e;
+  color: #04130a;
+  cursor: pointer;
+}
+
+.fm-bouton--secondaire {
+  background: transparent;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+.fm-bouton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fm-message {
+  width: 100%;
+  max-width: 210mm;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.fm-message-titre {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.fm-erreur {
+  color: #fca5a5;
+}
+
+/* ---- La feuille (écran = aperçu papier) ---- */
+
+.fm-feuille {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 210mm;
+  padding: 10mm;
+  background: #fff;
+  color: #000;
+  font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 9pt;
+  line-height: 1.25;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+}
+
+.fm-feuille * {
+  box-sizing: border-box;
+}
+
+.fm-entete {
+  border-bottom: 1.5pt solid #000;
+  padding-bottom: 1mm;
+  margin-bottom: 1.5mm;
+}
+
+.fm-titre {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4mm;
+  margin: 0;
+  font-size: 14pt;
+  font-weight: 700;
+}
+
+.fm-titre-version {
+  font-size: 10pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fm-provisoire {
+  margin: 1mm 0 0;
+  font-size: 10pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.fm-equipes {
+  margin: 1.5mm 0 1mm;
+  font-size: 12pt;
+  font-weight: 700;
+}
+
+.fm-equipes .fm-non-connue,
+.fm-effectif-nom.fm-non-connue {
+  font-style: italic;
+}
+
+.fm-infos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5mm 5mm;
+  margin: 0;
+  font-size: 8.5pt;
+}
+
+.fm-infos dt {
+  display: inline;
+  font-weight: 600;
+}
+
+.fm-infos dt::after {
+  content: " : ";
+}
+
+.fm-infos dd {
+  display: inline;
+  margin: 0;
+}
+
+/*
+ * Budget vertical (version avant, 20 lignes de joueurs par équipe, 12 buts, 8 pénalités) :
+ * 277 mm utiles. Mesuré par l'E2E CA9 (tdm-feuille-match.spec.ts) : lignes de 4 mm,
+ * marges entre blocs de 1,2 mm, titres de bloc redondants réservés aux lecteurs d'écran.
+ */
+.fm-bloc {
+  margin-bottom: 1.2mm;
+}
+
+.fm-bloc-titre {
+  margin: 0 0 1mm;
+  font-size: 10pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.fm-deux-colonnes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4mm;
+}
+
+.fm-sous-titre {
+  margin: 0 0 0.8mm;
+  font-size: 9pt;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fm-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.fm-table th,
+.fm-table td {
+  border: 0.5pt solid #000;
+  padding: 0 1mm;
+  height: 4mm;
+  text-align: left;
+  vertical-align: middle;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fm-table th {
+  height: 3.4mm;
+  font-size: 7.5pt;
+  font-weight: 700;
+  background: transparent;
+}
+
+.fm-table .fm-num {
+  width: 9mm;
+  text-align: center;
+}
+
+.fm-table .fm-court {
+  width: 12mm;
+  text-align: center;
+}
+
+.fm-table .fm-poste {
+  width: 10mm;
+  text-align: center;
+}
+
+.fm-table .fm-case {
+  width: 11mm;
+  text-align: center;
+}
+
+.fm-table .fm-equipe {
+  width: 32%;
+}
+
+.fm-coachs {
+  margin: 0.8mm 0 0;
+  font-size: 8pt;
+}
+
+.fm-mention {
+  margin: 0;
+  font-style: italic;
+}
+
+.fm-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2mm 6mm;
+  font-size: 11pt;
+}
+
+.fm-score-valeur {
+  font-weight: 700;
+  font-size: 13pt;
+}
+
+.fm-case-vierge {
+  display: inline-block;
+  min-width: 12mm;
+  height: 7mm;
+  border: 0.75pt solid #000;
+  vertical-align: middle;
+}
+
+.fm-ligne-vierge {
+  display: inline-block;
+  min-width: 50mm;
+  border-bottom: 0.75pt solid #000;
+  height: 5mm;
+  vertical-align: bottom;
+}
+
+.fm-signatures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3mm;
+}
+
+.fm-signature {
+  border: 0.75pt solid #000;
+  height: 12mm;
+  padding: 1mm;
+  font-size: 7.5pt;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.fm-observations {
+  border: 0.75pt solid #000;
+  height: 10mm;
+  padding: 1mm;
+  font-size: 7.5pt;
+  font-weight: 600;
+}
+
+.fm-pied {
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+  margin-top: 2mm;
+  padding-top: 1mm;
+  border-top: 0.5pt solid #000;
+  font-size: 7.5pt;
+}
+
+/* ================================ Impression ================================ */
+
+@media print {
+  @page feuille-match {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  .fm-feuille {
+    page: feuille-match;
+    max-width: none;
+    width: auto;
+    padding: 0;
+    box-shadow: none;
+    background: transparent !important;
+    color: #000 !important;
+  }
+
+  .fm-page {
+    display: block;
+    padding: 0;
+  }
+
+  .fm-actions,
+  .fm-message {
+    display: none !important;
+  }
+
+  .fm-feuille * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  /* Pagination : lignes jamais coupées, en-têtes de tableau répétés. */
+  .fm-table thead {
+    display: table-header-group;
+  }
+
+  .fm-table tr {
+    break-inside: avoid;
+  }
+
+  .fm-bloc-titre,
+  .fm-sous-titre {
+    break-after: avoid;
+  }
+
+  .fm-entete,
+  .fm-bloc--compact,
+  .fm-signatures,
+  .fm-observations,
+  .fm-pied {
+    break-inside: avoid;
+  }
+}

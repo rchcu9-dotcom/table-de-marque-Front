@@ -1032,7 +1032,14 @@ function VueResponsable({
             <div className="space-y-2 text-sm">
               <p className="text-slate-200 whitespace-pre-line">{messagePrincipal}</p>
               {messagesCheque.map((message, index) => (
-                <p key={index} className="text-slate-300">{message}</p>
+                // pre-line seulement si le paragraphe a des sauts de ligne (ex. les deux
+                // notes de msgPaiementAttenduNote) : rendu des infos chèque inchangé.
+                <p
+                  key={index}
+                  className={`text-slate-300${message.includes('\n') ? ' whitespace-pre-line' : ''}`}
+                >
+                  {message}
+                </p>
               ))}
               {edition?.hasImageRib ? (
                 imageRibSrc && (

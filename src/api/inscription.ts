@@ -65,6 +65,7 @@ export type UpdateEditionPayload = Partial<{
   msgPaiementAttendu: string | null;
   msgChequeInfo1: string | null;
   msgChequeInfo2: string | null;
+  msgPaiementAttenduNote: string | null;
   msgInscriptionConfirmee: string | null;
   msgRenseigneJoueurs: string | null;
 }>;

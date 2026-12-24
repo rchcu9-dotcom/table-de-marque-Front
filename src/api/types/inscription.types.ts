@@ -27,6 +27,8 @@ export type Edition = {
   msgPaiementAttendu?: string;
   msgChequeInfo1?: string;
   msgChequeInfo2?: string;
+  /** Note urgence / non-remboursement, sous msgChequeInfo2. Jetons {{frais}}, {{nbEquipes}}. */
+  msgPaiementAttenduNote?: string;
   msgInscriptionConfirmee?: string;
   msgInscriptionEnCours?: string;
   msgInscriptionValidee?: string;

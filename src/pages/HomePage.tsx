@@ -63,8 +63,10 @@ function filterByCompetition(matches: Match[], competition: "5v5" | "3v3" | "cha
 
 function formatHeroMatchLine(match: Match | null) {
   if (!match) return "Match non disponible";
-  const teamA = match.teamA?.trim() || "Équipe A";
-  const teamB = match.teamB?.trim() || "Équipe B";
+  const nomA = match.teamA?.trim();
+  const nomB = match.teamB?.trim();
+  const teamA = (nomA && resolveTeamLabel(nomA, match.date, match.jour)) || "Équipe A";
+  const teamB = (nomB && resolveTeamLabel(nomB, match.date, match.jour)) || "Équipe B";
   return `${teamA} vs ${teamB}`;
 }
 

@@ -926,6 +926,59 @@ describe("HomePage dynamique", () => {
     expect(getHeroSubtitle()).toHaveTextContent("En cours : Équipe A vs Équipe B");
   });
 
+  // Spec ux-libelles-placeholders-groupes-statuts, D10 / G2 : sous-titre du hero nettoyé (R1, CA1).
+  it("nettoie les placeholders à l'ancien format dans le sous-titre « Prochain match » du hero", async () => {
+    mockMatches = [
+      {
+        id: "m-finished",
+        date: "2026-01-17T12:00:00Z",
+        teamA: "Rennes",
+        teamB: "Paris",
+        status: "finished",
+        scoreA: 2,
+        scoreB: 1,
+        competitionType: "5v5",
+      },
+      {
+        id: "m-demi",
+        date: "2026-01-17T16:00:00Z",
+        teamA: "1er Groupe Poule A",
+        teamB: "2e Groupe Poule B",
+        status: "planned",
+        scoreA: null,
+        scoreB: null,
+        competitionType: "5v5",
+      },
+    ];
+
+    await renderHome("2026-01-17T14:30:00Z");
+
+    expect(await screen.findByTestId("home-hero-title")).toHaveTextContent("Ça joue !");
+    const sousTitre = getHeroSubtitle();
+    expect(sousTitre).toHaveTextContent("Prochain match : 1er Poule A vs 2e Poule B");
+    expect(sousTitre.textContent).not.toMatch(/Groupe Poule|Groupe Demi/);
+  });
+
+  it("nettoie Vainqueur/Perdant à l'ancien format dans le sous-titre « En cours » du hero", async () => {
+    mockMatches = [
+      {
+        id: "m-finale",
+        date: "2026-01-17T14:00:00Z",
+        teamA: "Vainqueur Groupe Demi-finale 1",
+        teamB: "Vainqueur Demi-finale 2",
+        status: "ongoing",
+        scoreA: 0,
+        scoreB: 0,
+        competitionType: "5v5",
+      },
+    ];
+
+    await renderHome("2026-01-17T14:30:00Z");
+
+    expect(await screen.findByTestId("home-hero-title")).toHaveTextContent("Ça joue !");
+    expect(getHeroSubtitle()).toHaveTextContent("En cours : Vainqueur Demi-finale 1 vs Vainqueur Demi-finale 2");
+  });
+
   it("prÃ©serve l'Ã©tat hero avant avec le premier match planifiÃ©", async () => {
     mockMatches = [
       {

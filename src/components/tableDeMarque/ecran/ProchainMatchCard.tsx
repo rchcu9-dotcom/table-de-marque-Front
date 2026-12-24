@@ -1,6 +1,7 @@
 import type { AgendaMatch } from "../../../api/tableDeMarqueAgenda";
 import { heure } from "../../../utils/filDeGlace";
 import AppelEquipeButton from "../preparation/AppelEquipeButton";
+import LienFeuilleMatch from "../feuille/LienFeuilleMatch";
 import NomEquipe from "./NomEquipe";
 
 type Props = {
@@ -46,6 +47,8 @@ export default function ProchainMatchCard({ match, surfacage, token }: Props) {
           );
         })}
       </ul>
+
+      <LienFeuilleMatch numMatch={match.numMatch} version="avant" libelle="Imprimer la feuille (avant match)" />
     </section>
   );
 }

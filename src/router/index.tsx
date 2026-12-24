@@ -33,6 +33,7 @@ import LivePage from "../pages/LivePage";
 import InscriptionPage from "../pages/InscriptionPage";
 import AuthCallbackPage from "../pages/AuthCallbackPage";
 import TableDeMarqueOperatorPage from "../pages/TableDeMarqueOperatorPage";
+import FeuilleMatchPage from "../pages/FeuilleMatchPage";
 import ParametresSportifsPage from "../pages/ParametresSportifsPage";
 import ParametresInscriptionPage from "../pages/ParametresInscriptionPage";
 import ParametresPresentationPage from "../pages/ParametresPresentationPage";
@@ -290,6 +291,15 @@ export default function AppRouter() {
         element={
           <LayoutRoot>
             <GestionEquipesPage />
+          </LayoutRoot>
+        }
+      />
+      {/* Feuille de match imprimable, ouverte dans un nouvel onglet depuis l'écran opérateur. */}
+      <Route
+        path="/table-de-marque/feuille/:numMatch"
+        element={
+          <LayoutRoot>
+            <FeuilleMatchPage />
           </LayoutRoot>
         }
       />

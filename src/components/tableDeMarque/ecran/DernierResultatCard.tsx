@@ -3,6 +3,7 @@ import type { AgendaMatch } from "../../../api/tableDeMarqueAgenda";
 import { heure } from "../../../utils/filDeGlace";
 import RouvrirDialog from "./validation/RouvrirDialog";
 import NomEquipe from "./NomEquipe";
+import LienFeuilleMatch from "../feuille/LienFeuilleMatch";
 
 type Props = {
   match: AgendaMatch;
@@ -36,15 +37,18 @@ export default function DernierResultatCard({ match, token, onRouvert }: Props) 
         </span>
         <NomEquipe equipe={match.equipe2} />
       </div>
-      {rouvrable && (
-        <button
-          type="button"
-          onClick={() => setDialogue(true)}
-          className="rounded border border-[var(--tdm-bord)] px-3 py-1 text-sm"
-        >
-          Rouvrir pour correction
-        </button>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {rouvrable && (
+          <button
+            type="button"
+            onClick={() => setDialogue(true)}
+            className="rounded border border-[var(--tdm-bord)] px-3 py-1 text-sm"
+          >
+            Rouvrir pour correction
+          </button>
+        )}
+        <LienFeuilleMatch numMatch={match.numMatch} version="apres" libelle="Imprimer la feuille (après match)" />
+      </div>
       {dialogue && token && (
         <RouvrirDialog
           numMatch={match.numMatch}

@@ -20,6 +20,7 @@ import MatchStateControls from "../MatchStateControls";
 import AnnonceEffectifs from "../AnnonceEffectifs";
 import PaveSaisie from "./PaveSaisie";
 import NomEquipe from "./NomEquipe";
+import LienFeuilleMatch from "../feuille/LienFeuilleMatch";
 import OngletsDirect, { type OngletDirect } from "./saisie/OngletsDirect";
 import PastilleControles from "./saisie/PastilleControles";
 import ControlesPanel from "./saisie/ControlesPanel";
@@ -201,6 +202,8 @@ export default function ModeEnDirect({
 
       <div className="tdm-zone-heritee space-y-3 min-w-0">
         <MatchStateControls numMatch={numMatch} etat={etatLive} token={token} avantTerminer={avantTerminer} />
+        {/* Sans version : la page choisit (« après » dès TERMINE, sinon « avant »). */}
+        <LienFeuilleMatch numMatch={numMatch} libelle="Feuille de match" />
         {enPause && ml && <ChronoEditForm numMatch={numMatch} tempsActuel={ml.tempsEcouleSecondes} token={token} />}
       </div>
 

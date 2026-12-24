@@ -8,6 +8,7 @@ import { useMatchesFiltered } from "../hooks/useMatches";
 import { usePartenaires } from "../hooks/usePartenaires";
 import type { Partenaire } from "../api/partenaire";
 import { preparerRecherche } from "../utils/recherche";
+import { libelleEquipe } from "../utils/libelles";
 
 function normalize(value?: string | null) {
   return (value ?? "").trim().toLowerCase();
@@ -204,7 +205,7 @@ export default function ThreeVThreePage() {
                       <div className="flex items-center gap-2 flex-1 min-w-0">
                         <HexBadge name={m.teamA} imageUrl={m.teamALogo ?? undefined} size={36} />
                         <div className="text-sm font-semibold">
-                          <div className={`${winner === m.teamA ? "text-emerald-300" : "text-slate-100"}`}>{m.teamA}</div>
+                          <div className={`${winner === m.teamA ? "text-emerald-300" : "text-slate-100"}`}>{libelleEquipe(m.teamA)}</div>
                         </div>
                       </div>
                       <div className="w-28 flex-shrink-0 flex flex-col items-center text-sm text-slate-200 text-center">
@@ -217,7 +218,7 @@ export default function ThreeVThreePage() {
                       </div>
                       <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
                         <div className="text-right text-sm font-semibold">
-                          <div className={`${winner === m.teamB ? "text-emerald-300" : "text-slate-100"}`}>{m.teamB}</div>
+                          <div className={`${winner === m.teamB ? "text-emerald-300" : "text-slate-100"}`}>{libelleEquipe(m.teamB)}</div>
                         </div>
                         <HexBadge name={m.teamB} imageUrl={m.teamBLogo ?? undefined} size={36} />
                       </div>
@@ -225,7 +226,7 @@ export default function ThreeVThreePage() {
                     <button
                       onClick={() => navigate(`/matches/${m.id}`)}
                       className="absolute inset-0"
-                      aria-label={`Ouvrir le match ${m.teamA} vs ${m.teamB}`}
+                      aria-label={`Ouvrir le match ${libelleEquipe(m.teamA)} vs ${libelleEquipe(m.teamB)}`}
                     />
                   </div>
                 );
