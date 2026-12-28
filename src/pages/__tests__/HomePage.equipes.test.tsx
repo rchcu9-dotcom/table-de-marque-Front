@@ -44,8 +44,8 @@ vi.mock("../../hooks/useChallengeJ1Momentum", () => ({
   useChallengeJ1Momentum: () => ({ data: [], isLoading: false, isError: false }),
 }));
 
-vi.mock("../../hooks/useChallengeVitesseJ3", () => ({
-  useChallengeVitesseJ3: () => ({ data: null, isLoading: false, isError: false }),
+vi.mock("../../hooks/useChallengeVitesseFinales", () => ({
+  useChallengeVitesseFinales: () => ({ data: null, isLoading: false, isError: false }),
 }));
 
 vi.mock("../../hooks/usePartenaires", () => ({
@@ -53,7 +53,7 @@ vi.mock("../../hooks/usePartenaires", () => ({
 }));
 
 vi.mock("../../providers/SelectedTeamProvider", () => ({
-  useSelectedTeam: () => ({ selectedTeam: null, setSelectedTeam: vi.fn(), toggleMuted: vi.fn() }),
+  useSelectedTeam: () => ({ selectedTeam: null, setSelectedTeam: vi.fn() }),
 }));
 
 vi.mock("react-router-dom", async (orig) => {

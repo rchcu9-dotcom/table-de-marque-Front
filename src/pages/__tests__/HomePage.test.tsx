@@ -20,7 +20,6 @@ const RealDate = Date;
 let mockSelectedTeam: {
   selectedTeam: { id: string; name: string; logoUrl?: string } | null;
   setSelectedTeam: ReturnType<typeof vi.fn>;
-  toggleMuted: ReturnType<typeof vi.fn>;
 };
 
 // Spec dans-le-planning-on-ne-voit-pas-les-challenges-ni-les-repas- §2.6 (CA14) : le jour affiché
@@ -105,8 +104,8 @@ vi.mock("../../hooks/useChallengeJ1Momentum", () => ({
   },
 }));
 
-vi.mock("../../hooks/useChallengeVitesseJ3", () => ({
-  useChallengeVitesseJ3: (options?: { enabled?: boolean }) => {
+vi.mock("../../hooks/useChallengeVitesseFinales", () => ({
+  useChallengeVitesseFinales: (options?: { enabled?: boolean }) => {
     vitesseJ3Options.push(options);
     return { data: mockChallengeVitesseJ3, isLoading: false, isError: false };
   },
@@ -187,7 +186,6 @@ beforeEach(() => {
   mockSelectedTeam = {
     selectedTeam: null,
     setSelectedTeam: vi.fn(),
-    toggleMuted: vi.fn(),
   };
 });
 
@@ -588,7 +586,6 @@ describe("HomePage dynamique", () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
     mockMatches = [
       {
@@ -640,7 +637,6 @@ describe("HomePage dynamique", () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
     mockMatches = [
       {
@@ -686,7 +682,6 @@ describe("HomePage dynamique", () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
     mockMatches = [
       {
@@ -745,7 +740,6 @@ describe("HomePage dynamique", () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
     mockCreneaux = [
       { id: 1, activiteId: 1, activiteLabel: "Repas", jour: "J1", debut: "2026-01-17T12:30:00+01:00", fin: "2026-01-17T13:10:00+01:00", equipeId: 1, equipeNom: "Rennes" },
@@ -766,7 +760,6 @@ describe("HomePage dynamique", () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
     mockCreneaux = [
       { id: 3, activiteId: 1, activiteLabel: "Repas", jour: "J1", debut: "2026-01-17T15:00:00+01:00", fin: "2026-01-17T15:40:00+01:00", equipeId: 2, equipeNom: "Paris" },
@@ -881,7 +874,6 @@ describe("HomePage dynamique", () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
     mockMatches = [
       {
@@ -1636,7 +1628,6 @@ describe("Accueil — blocs construits depuis la formule sportive (formule local
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
     mockMatches = MATCHS_LOCAUX.map((m) =>
       m.id.startsWith("s") ? { ...m, status: "finished", scoreA: 3, scoreB: 1 } : m,

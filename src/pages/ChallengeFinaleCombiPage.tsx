@@ -1,5 +1,6 @@
 import React from "react";
 import { useChallengeAll } from "../hooks/useChallengeAll";
+import { useChallengeVitesseFinales } from "../hooks/useChallengeVitesseFinales";
 import { useTeams } from "../hooks/useTeams";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
 import type { ChallengeAttempt as Attempt } from "../api/challenge";
@@ -12,7 +13,16 @@ export default function ChallengeFinaleCombiPage() {
   const { selectedTeam } = useSelectedTeam();
   const { data, isLoading, isError } = useChallengeAll();
   const { data: teams } = useTeams();
+  const { data: finales } = useChallengeVitesseFinales();
   const [search, setSearch] = React.useState("");
+  const [qualifiesSeulement, setQualifiesSeulement] = React.useState(false);
+
+  /** Joueur → quart de finale vitesse attribué. */
+  const quartParJoueur = React.useMemo(
+    () => new Map((finales?.qualifies ?? []).map((q) => [q.id, q.quart])),
+    [finales?.qualifies],
+  );
+  const filtreQualifies = qualifiesSeulement && quartParJoueur.size > 0;
 
   const teamMap = React.useMemo(() => {
     const map = new Map<string, { name: string; logoUrl?: string | null }>();
@@ -34,12 +44,16 @@ export default function ChallengeFinaleCombiPage() {
       filtered = filtered.filter((a) => correspond([a.joueurName, a.equipeId, a.equipeName]));
     }
 
+    if (filtreQualifies) {
+      filtered = filtered.filter((a) => quartParJoueur.has(a.joueurId));
+    }
+
     return [...filtered].sort((a, b) => {
       const ta = a.metrics.type === "vitesse" ? (a.metrics.tempsTotal ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
       const tb = b.metrics.type === "vitesse" ? (b.metrics.tempsTotal ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
       return ta - tb;
     });
-  }, [data, selectedTeam, search]);
+  }, [data, selectedTeam, search, filtreQualifies, quartParJoueur]);
 
   return (
     <div className="fixed inset-0 overflow-hidden">
@@ -73,6 +87,16 @@ export default function ChallengeFinaleCombiPage() {
               placeholder="Filtrer joueur/équipe"
               className="w-full rounded-md border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100"
             />
+            {quartParJoueur.size > 0 && (
+              <label className="mt-1 inline-flex items-center gap-2 text-xs text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={qualifiesSeulement}
+                  onChange={(e) => setQualifiesSeulement(e.target.checked)}
+                />
+                Qualifiés seulement
+              </label>
+            )}
           </div>
         </div>
       </div>
@@ -117,6 +141,11 @@ export default function ChallengeFinaleCombiPage() {
                               ) : null}
                               <span>{a.joueurName}</span>
                               {a.equipeId && <span className="text-slate-400 text-[11px]">({a.equipeId})</span>}
+                              {quartParJoueur.has(a.joueurId) && (
+                                <span className="rounded-full border border-emerald-400/60 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                                  Q · quart {quartParJoueur.get(a.joueurId)}
+                                </span>
+                              )}
                             </span>
                           </td>
                           <td className="py-1 text-right text-slate-100">

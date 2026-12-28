@@ -5,12 +5,15 @@ import { useTeams } from "../hooks/useTeams";
 import type { ChallengeAttempt as Attempt } from "../api/challenge";
 import challengeIcon from "../assets/icons/nav/challenge.png";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
-import { useChallengeVitesseJ3 } from "../hooks/useChallengeVitesseJ3";
-import { useChallengeGardienJ3 } from "../hooks/useChallengeGardienJ3";
+import { useChallengeVitesseFinales } from "../hooks/useChallengeVitesseFinales";
+import { useChallengeGardienFinales } from "../hooks/useChallengeGardienFinales";
+import { useChallengeMitraillette } from "../hooks/useChallengeMitraillette";
+import TableMitraillette from "../components/challenge/TableMitraillette";
 import { useChallengeJ1Momentum } from "../hooks/useChallengeJ1Momentum";
-import type { VitesseJ3Player, VitesseJ3SlotId, GardienJ3Player } from "../api/challenge";
+import type { VitesseFinalesPlayer, VitesseFinalesSlotId, GardienFinalesPlayer } from "../api/challenge";
 import type { ChallengeJ1MomentumEntry } from "../api/challenge";
 import { preparerRecherche } from "../utils/recherche";
+import { filtrerMitraillette } from "../utils/filtrerMitraillette";
 import { nomPourLogoDeSecours } from "../utils/logoSecours";
 import { useStructureTournoi } from "../hooks/useStructureTournoi";
 import { useCreneauxActivitePublics } from "../hooks/useCreneauxActivitePublics";
@@ -18,6 +21,7 @@ import { useMaintenant } from "../hooks/useMaintenant";
 import EtatVide from "../components/ds/EtatVide";
 import IconeAtelier from "../components/challenge/IconeAtelier";
 import { challengeEntierementVide, messageChallengeVide, type SectionsChallenge } from "./utils/challengeEtatVide";
+import { resultatGlisseMs } from "../utils/challengeGlisse";
 
 type ChallengeMomentumItem = {
   id: string;
@@ -81,11 +85,25 @@ function buildChallengeMomentum(entries: ChallengeJ1MomentumEntry[]): ChallengeM
     .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
 }
 
+/** Finales du J2 : date de la première phase programmée à l'agenda, sinon « J2 ». */
+function libelleFinalesJ2(phases: ({ scheduledAt: string | null } | undefined)[]): string {
+  const debut = phases.find((phase) => phase?.scheduledAt)?.scheduledAt;
+  if (!debut) return "J2";
+  const date = new Intl.DateTimeFormat("fr-FR", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    timeZone: "Europe/Paris",
+  }).format(new Date(debut));
+  return `J2, ${date}`;
+}
+
 export default function ChallengePage() {
   const { data, isLoading, isError } = useChallengeAll();
   const { data: challengeMomentumJ1 } = useChallengeJ1Momentum();
-  const { data: vitesseJ3 } = useChallengeVitesseJ3();
-  const { data: gardienJ3 } = useChallengeGardienJ3();
+  const { data: vitesseFinales } = useChallengeVitesseFinales();
+  const { data: gardienFinales } = useChallengeGardienFinales();
+  const { data: mitraillette } = useChallengeMitraillette();
   const { data: teams } = useTeams();
   const { selectedTeam } = useSelectedTeam();
   const { data: structure } = useStructureTournoi();
@@ -100,7 +118,7 @@ export default function ChallengePage() {
   const [showFinale, setShowFinale] = React.useState(true);
   const [showFinaleVitesse, setShowFinaleVitesse] = React.useState(true);
   const [showFinaleCombi, setShowFinaleCombi] = React.useState(true);
-  const [showGardienJ3, setShowGardienJ3] = React.useState(true);
+  const [showFinaleGardien, setShowFinaleGardien] = React.useState(true);
   const [showFinaleGardienVitesse, setShowFinaleGardienVitesse] = React.useState(true);
   const [showFinaleGardienCombi, setShowFinaleGardienCombi] = React.useState(true);
   const [showEvalGardienVitesse, setShowEvalGardienVitesse] = React.useState(true);
@@ -202,6 +220,16 @@ export default function ChallengePage() {
     const d = new Date(first.attemptDate);
     return new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "2-digit", month: "short" }).format(d);
   }, [data]);
+  const finalesJoueurLabel = React.useMemo(() => {
+    if (vitesseFinales?.format !== "J2_2027") return j3Label;
+    const { QF, DF, F } = vitesseFinales.phases ?? {};
+    return libelleFinalesJ2([QF, DF, F]);
+  }, [vitesseFinales, j3Label]);
+  const finalesGardienLabel = React.useMemo(() => {
+    const auJ2 = gardienFinales?.format === "J2_2027" || (mitraillette?.classement.length ?? 0) > 0;
+    if (!auJ2) return j3Label;
+    return libelleFinalesJ2([gardienFinales?.phases?.DF, gardienFinales?.phases?.F, mitraillette]);
+  }, [gardienFinales, mitraillette, j3Label]);
   const renderMetrics = (m: Attempt) => {
     if (m.metrics.type === "vitesse") return `${(m.metrics.tempsMs / 1000).toFixed(2)} s`;
     if (m.metrics.type === "tir") {
@@ -214,7 +242,7 @@ export default function ChallengePage() {
       return `Dehors: ${dehors}, Dedans: ${dedans}, Bas: ${bas}, Haut: ${haut}, Bonus: ${bonus > 0 ? "+" : ""}${bonus} s`;
     }
     if (m.metrics.type === "glisse_crosse") {
-      const final = m.metrics.tempsMs + m.metrics.penalites * 3000;
+      const final = resultatGlisseMs(m.metrics);
       return `${(m.metrics.tempsMs / 1000).toFixed(2)} s, portes: ${m.metrics.penalites}, final: ${(final / 1000).toFixed(2)} s`;
     }
     if (m.metrics.type === "gardien_arret") return `${(m.metrics.tempsMs / 1000).toFixed(2)} s`;
@@ -233,13 +261,13 @@ export default function ChallengePage() {
             a.metrics.type === "vitesse"
               ? a.metrics.tempsMs
               : a.metrics.type === "glisse_crosse"
-              ? a.metrics.tempsMs + a.metrics.penalites * 3000
+              ? resultatGlisseMs(a.metrics)
               : Number.MAX_SAFE_INTEGER;
           const vb =
             b.metrics.type === "vitesse"
               ? b.metrics.tempsMs
               : b.metrics.type === "glisse_crosse"
-              ? b.metrics.tempsMs + b.metrics.penalites * 3000
+              ? resultatGlisseMs(b.metrics)
               : Number.MAX_SAFE_INTEGER;
           return va - vb;
         })
@@ -339,7 +367,7 @@ export default function ChallengePage() {
               a.metrics.type === "vitesse"
                 ? a.metrics.tempsMs
                 : a.metrics.type === "glisse_crosse"
-                ? a.metrics.tempsMs + a.metrics.penalites * 3000
+                ? resultatGlisseMs(a.metrics)
                 : a.metrics.type === "gardien_arret"
                 ? a.metrics.tempsMs
                 : Number.MAX_SAFE_INTEGER;
@@ -347,7 +375,7 @@ export default function ChallengePage() {
               b.metrics.type === "vitesse"
                 ? b.metrics.tempsMs
                 : b.metrics.type === "glisse_crosse"
-                ? b.metrics.tempsMs + b.metrics.penalites * 3000
+                ? resultatGlisseMs(b.metrics)
                 : b.metrics.type === "gardien_arret"
                 ? b.metrics.tempsMs
                 : Number.MAX_SAFE_INTEGER;
@@ -356,17 +384,17 @@ export default function ChallengePage() {
     return [...filtered].sort(scorer).slice(0, opts.limitTop);
   };
 
-  const vitesseSlots = React.useMemo(() => vitesseJ3?.slots ?? {}, [vitesseJ3?.slots]);
+  const vitesseSlots = React.useMemo(() => vitesseFinales?.slots ?? {}, [vitesseFinales?.slots]);
   const slotKeys = React.useMemo(() => Object.keys(vitesseSlots), [vitesseSlots]);
   const quartSlots = React.useMemo(() => {
     return slotKeys
       .filter((key) => /^QF\d+$/.test(key))
-      .sort((a, b) => Number(a.slice(2)) - Number(b.slice(2))) as VitesseJ3SlotId[];
+      .sort((a, b) => Number(a.slice(2)) - Number(b.slice(2))) as VitesseFinalesSlotId[];
   }, [slotKeys]);
   const demiSlots = React.useMemo(() => {
     return slotKeys
       .filter((key) => /^DF\d+$/.test(key))
-      .sort((a, b) => Number(a.slice(2)) - Number(b.slice(2))) as VitesseJ3SlotId[];
+      .sort((a, b) => Number(a.slice(2)) - Number(b.slice(2))) as VitesseFinalesSlotId[];
   }, [slotKeys]);
   const logoBaseUrl =
     (import.meta.env.VITE_TEAM_LOGO_BASE_URL as string | undefined) ?? "/assets/logos";
@@ -382,23 +410,33 @@ export default function ChallengePage() {
     (name: string) => `${logoBaseUrl}/${slugifyTeamName(name)}.png`,
     [logoBaseUrl, slugifyTeamName],
   );
-  const statusBadgeClass = (status?: VitesseJ3Player["status"]) => {
+  const statusBadgeClass = (status?: VitesseFinalesPlayer["status"]) => {
     if (status === "winner") return "bg-amber-400/20 text-amber-200 border-amber-300/60";
     if (status === "finalist") return "bg-slate-800 text-slate-200 border-slate-600";
     if (status === "qualified") return "bg-emerald-500/20 text-emerald-200 border-emerald-400/60";
     return "";
   };
   const vitesseSlotsWithDefault = React.useMemo(() => {
-    const empty: Record<string, VitesseJ3Player[]> = { F1: [] };
+    const empty: Record<string, VitesseFinalesPlayer[]> = { F1: [] };
     return { ...empty, ...vitesseSlots };
   }, [vitesseSlots]);
-  const statusLabel = (status?: VitesseJ3Player["status"]) => {
+  const statusLabel = (status?: VitesseFinalesPlayer["status"]) => {
     if (status === "winner") return "Vainqueur";
     if (status === "finalist") return "Finale";
     if (status === "qualified") return "Qualifie";
     return "";
   };
-  const renderVitesseSlot = (slotId: VitesseJ3SlotId, label: string) => {
+  /** Place d'arrivée d'une course validée : « 1er », « 2e », ou « Ab. » (abandon). */
+  const renderPlace = (player: VitesseFinalesPlayer) => {
+    if (!player.abandon && !player.place) return null;
+    return (
+      <span className="text-xs font-semibold text-slate-200">
+        {player.abandon ? "Ab." : player.place === 1 ? "1er" : `${player.place}e`}
+      </span>
+    );
+  };
+  const enAttente = (slotId: VitesseFinalesSlotId) => vitesseFinales?.courses?.[slotId]?.statut === "EN_ATTENTE";
+  const renderVitesseSlot = (slotId: VitesseFinalesSlotId, label: string) => {
     const players = vitesseSlotsWithDefault[slotId] ?? [];
     return (
       <div key={slotId} className="rounded-lg border border-slate-800 bg-slate-900/70 p-3 space-y-2">
@@ -406,7 +444,7 @@ export default function ChallengePage() {
           <span className="text-sm font-semibold text-white">{label}</span>
         </div>
         {players.length === 0 ? (
-          <p className="text-slate-300 text-xs">Aucun joueur.</p>
+          <p className="text-slate-300 text-xs">{enAttente(slotId) ? "En attente" : "Aucun joueur."}</p>
         ) : (
           <ul className="space-y-2">
             {players.map((player) => {
@@ -435,13 +473,16 @@ export default function ChallengePage() {
                       )}
                     </div>
                   </div>
-                  {player.status ? (
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(player.status)}`}
-                    >
-                      {statusLabel(player.status)}
-                    </span>
-                  ) : null}
+                  <span className="flex shrink-0 items-center gap-2">
+                    {renderPlace(player)}
+                    {player.status ? (
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(player.status)}`}
+                      >
+                        {statusLabel(player.status)}
+                      </span>
+                    ) : null}
+                  </span>
                 </li>
               );
             })}
@@ -456,12 +497,15 @@ export default function ChallengePage() {
     const ordered = [...players].sort((a, b) => {
       if (a.status === "winner" && b.status !== "winner") return -1;
       if (a.status !== "winner" && b.status === "winner") return 1;
+      // Course validée : classement 1 à 4, abandons en dernier.
+      const ecart = (a.place ?? Number.MAX_SAFE_INTEGER) - (b.place ?? Number.MAX_SAFE_INTEGER);
+      if (ecart !== 0) return ecart;
       return a.name.localeCompare(b.name);
     });
     return (
       <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3 space-y-2">
         {ordered.length === 0 ? (
-          <p className="text-slate-300 text-xs">Aucun joueur.</p>
+          <p className="text-slate-300 text-xs">{enAttente("F1") ? "En attente" : "Aucun joueur."}</p>
         ) : (
           <ul className="space-y-2">
             {ordered.map((player) => {
@@ -490,13 +534,16 @@ export default function ChallengePage() {
                       )}
                     </div>
                   </div>
-                  {player.status ? (
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(player.status)}`}
-                    >
-                      {statusLabel(player.status)}
-                    </span>
-                  ) : null}
+                  <span className="flex shrink-0 items-center gap-2">
+                    {renderPlace(player)}
+                    {player.status ? (
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(player.status)}`}
+                      >
+                        {statusLabel(player.status)}
+                      </span>
+                    ) : null}
+                  </span>
                 </li>
               );
             })}
@@ -515,23 +562,37 @@ export default function ChallengePage() {
     [demiSlots, vitesseSlotsWithDefault],
   );
   const finalePlayers = vitesseSlotsWithDefault.F1 ?? [];
+  // Finales du J2 : dès que les quarts sont composés, les tours suivants s'affichent « En attente ».
+  const demiSlotsAffiches = nonEmptyQuartSlots.length > 0 ? demiSlots.filter((slot) => nonEmptyDemiSlots.includes(slot) || enAttente(slot)) : nonEmptyDemiSlots;
+  const finaleAffichee = finalePlayers.length > 0 || (nonEmptyQuartSlots.length > 0 && enAttente("F1"));
+  const quartsProvisoires = vitesseFinales?.format === "J2_2027" && vitesseFinales.fige === false;
   const showFinalesBlock =
     showFinale &&
     (finalePlayers.length > 0 || nonEmptyDemiSlots.length > 0 || nonEmptyQuartSlots.length > 0);
 
-  const gardienJ3Slots = React.useMemo(() => gardienJ3?.slots ?? {}, [gardienJ3?.slots]);
-  const gardienJ3SlotsWithDefault = React.useMemo<Record<string, GardienJ3Player[]>>(
-    () => ({ F1: [], ...gardienJ3Slots }),
-    [gardienJ3Slots],
+  const gardienSlots = React.useMemo(() => gardienFinales?.slots ?? {}, [gardienFinales?.slots]);
+  const gardienSlotsWithDefault = React.useMemo<Record<string, GardienFinalesPlayer[]>>(
+    () => ({ F1: [], ...gardienSlots }),
+    [gardienSlots],
   );
   const gardienDemiSlots = React.useMemo(
     () =>
-      Object.keys(gardienJ3SlotsWithDefault)
-        .filter((k) => /^DF\d+$/.test(k) && (gardienJ3SlotsWithDefault[k] ?? []).length > 0)
+      Object.keys(gardienSlotsWithDefault)
+        .filter((k) => /^DF\d+$/.test(k) && (gardienSlotsWithDefault[k] ?? []).length > 0)
         .sort((a, b) => Number(a.slice(2)) - Number(b.slice(2))),
-    [gardienJ3SlotsWithDefault],
+    [gardienSlotsWithDefault],
   );
-  const gardienFinalePlayers = gardienJ3SlotsWithDefault.F1 ?? [];
+  const gardienFinalePlayers = gardienSlotsWithDefault.F1 ?? [];
+  const gardienJ2 = gardienFinales?.format === "J2_2027";
+  // Finales du J2 : dès que les demies sont composées, la finale s'affiche « En attente ».
+  const gardienFinaleAffichee =
+    gardienFinalePlayers.length > 0 ||
+    (gardienDemiSlots.length > 0 && gardienFinales?.courses?.F1?.statut === "EN_ATTENTE");
+  const mitrailletteClassement = mitraillette?.classement ?? [];
+  const mitrailletteTop3 = React.useMemo(
+    () => filtrerMitraillette(mitraillette?.classement ?? [], selectedTeam?.id, searchTerm).slice(0, 3),
+    [mitraillette, selectedTeam, searchTerm],
+  );
   const gardienTotalAttempts = React.useMemo(
     () =>
       (data?.jour1 ?? []).filter(
@@ -557,9 +618,12 @@ export default function ChallengePage() {
       })
       .slice(0, 3);
   }, [gardienTotalAttempts, selectedTeam, searchTerm]);
-  const showGardienJ3Block =
-    showGardienJ3 &&
-    (gardienFinalePlayers.length > 0 || gardienDemiSlots.length > 0 || gardienTotalAttempts.length > 0);
+  const showGardienBlock =
+    showFinaleGardien &&
+    (gardienFinalePlayers.length > 0 ||
+      gardienDemiSlots.length > 0 ||
+      gardienTotalAttempts.length > 0 ||
+      mitrailletteClassement.length > 0);
 
   const finaleCombiTop3 = React.useMemo(() => {
     const selectedTeamId = selectedTeam?.id?.toLowerCase();
@@ -583,7 +647,11 @@ export default function ChallengePage() {
   const sections: SectionsChallenge = {
     enCeMoment: momentumItems.length,
     finalesJoueur: finalePlayers.length + nonEmptyDemiSlots.length + nonEmptyQuartSlots.length,
-    finalesGardien: gardienFinalePlayers.length + gardienDemiSlots.length + gardienTotalAttempts.length,
+    finalesGardien:
+      gardienFinalePlayers.length +
+      gardienDemiSlots.length +
+      gardienTotalAttempts.length +
+      mitrailletteClassement.length,
     evaluationJoueur:
       groupByAtelier.jour1.vitesse.length + groupByAtelier.jour1.tir.length + groupByAtelier.jour1.glisse_crosse.length,
     evaluationGardien: groupByAtelier.jour1.gardien_vitesse.length + groupByAtelier.jour1.gardien_arret.length,
@@ -669,8 +737,8 @@ export default function ChallengePage() {
                   Finale
                 </button>
                 <button
-                  className={`rounded-full border px-3 py-1 ${showGardienJ3 ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/60" : "bg-slate-800 text-slate-200 border-slate-600"}`}
-                  onClick={() => setShowGardienJ3((v) => !v)}
+                  className={`rounded-full border px-3 py-1 ${showFinaleGardien ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/60" : "bg-slate-800 text-slate-200 border-slate-600"}`}
+                  onClick={() => setShowFinaleGardien((v) => !v)}
                 >
                   Finale Gardien
                 </button>
@@ -703,7 +771,7 @@ export default function ChallengePage() {
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-semibold text-white">
-                      Finales Challenge Joueur {j3Label ? `- ${j3Label}` : ""}
+                      Finales Challenge Joueur {finalesJoueurLabel ? `- ${finalesJoueurLabel}` : ""}
                     </h2>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                       <button
@@ -717,17 +785,17 @@ export default function ChallengePage() {
                     </div>
                   </div>
                   <div className="space-y-3">
-                    {showFinaleVitesse && finalePlayers.length > 0 && (
+                    {showFinaleVitesse && finaleAffichee && (
                       <div className="space-y-2">
                         <h3 className="text-sm font-semibold text-slate-200">Finale Vitesse</h3>
                         {renderFinaleList()}
                       </div>
                     )}
-                    {showFinaleVitesse && nonEmptyDemiSlots.length > 0 && (
+                    {showFinaleVitesse && demiSlotsAffiches.length > 0 && (
                       <div className="space-y-2">
                         <h3 className="text-sm font-semibold text-slate-200">Demi Finales</h3>
                         <div className="grid gap-3 md:grid-cols-2">
-                          {nonEmptyDemiSlots.map((slot) => {
+                          {demiSlotsAffiches.map((slot) => {
                             const index = Number(slot.slice(2));
                             return renderVitesseSlot(slot, `Demi Finale ${index}`);
                           })}
@@ -737,6 +805,9 @@ export default function ChallengePage() {
                     {showFinaleVitesse && nonEmptyQuartSlots.length > 0 && (
                       <div className="space-y-2">
                         <h3 className="text-sm font-semibold text-slate-200">Quart de finale</h3>
+                        {quartsProvisoires && (
+                          <p className="text-xs text-slate-300">Composition provisoire, d'après les temps du J1.</p>
+                        )}
                         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                           {nonEmptyQuartSlots.map((slot) => {
                             const index = Number(slot.slice(2));
@@ -799,11 +870,11 @@ export default function ChallengePage() {
                 </section>
               )}
 
-              {showGardienJ3Block && (
+              {showGardienBlock && (
                 <section className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-semibold text-white">
-                      Finales Challenge Gardien {j3Label ? `- ${j3Label}` : ""}
+                      Finales Challenge Gardien {finalesGardienLabel ? `- ${finalesGardienLabel}` : ""}
                     </h2>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                       <button
@@ -813,35 +884,51 @@ export default function ChallengePage() {
                       <button
                         className={`rounded-full border px-3 py-1 ${showFinaleGardienCombi ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/60" : "bg-slate-800 text-slate-300 border-slate-700"}`}
                         onClick={() => setShowFinaleGardienCombi((v) => !v)}
-                      >Combiné</button>
+                      >{gardienJ2 || mitrailletteClassement.length > 0 ? "Mitraillette" : "Combiné"}</button>
                     </div>
                   </div>
                   <div className="space-y-3">
-                    {showFinaleGardienVitesse && gardienFinalePlayers.length > 0 && (
+                    {showFinaleGardienVitesse && gardienFinaleAffichee && (
                       <div className="space-y-2">
                         <h3 className="text-sm font-semibold text-slate-200">Finale</h3>
-                        <GardienJ3SlotCard players={gardienFinalePlayers} teamMap={teamMap} buildLogoUrl={buildLogoUrl} statusBadgeClass={statusBadgeClass} statusLabel={statusLabel} />
+                        <GardienSlotCard players={gardienFinalePlayers} teamMap={teamMap} buildLogoUrl={buildLogoUrl} statusBadgeClass={statusBadgeClass} statusLabel={statusLabel} renderPlace={renderPlace} vide={gardienFinalePlayers.length === 0 ? "En attente" : undefined} />
                       </div>
                     )}
                     {showFinaleGardienVitesse && gardienDemiSlots.length > 0 && (
                       <div className="space-y-2">
                         <h3 className="text-sm font-semibold text-slate-200">Demi-finales</h3>
+                        {gardienJ2 && gardienFinales?.fige === false && (
+                          <p className="text-xs text-slate-300">Composition provisoire, d'après les temps du J1.</p>
+                        )}
                         <div className="grid gap-3 md:grid-cols-2">
                           {gardienDemiSlots.map((slot) => (
-                            <GardienJ3SlotCard
+                            <GardienSlotCard
                               key={slot}
                               label={`Demi-finale ${slot.slice(2)}`}
-                              players={gardienJ3SlotsWithDefault[slot] ?? []}
+                              players={gardienSlotsWithDefault[slot] ?? []}
                               teamMap={teamMap}
                               buildLogoUrl={buildLogoUrl}
                               statusBadgeClass={statusBadgeClass}
                               statusLabel={statusLabel}
+                              renderPlace={renderPlace}
                             />
                           ))}
                         </div>
                       </div>
                     )}
-                    {showFinaleGardienCombi && gardienTotalAttempts.length > 0 && (
+                    {showFinaleGardienCombi && mitrailletteClassement.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-xs text-slate-200">
+                          <h3 className="text-sm font-semibold text-slate-200">Mitraillette</h3>
+                          <Link to="/challenge/finale-atelier-gardien" className="text-emerald-300 hover:text-emerald-200 font-semibold text-xs">
+                            Voir tout
+                          </Link>
+                        </div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">Top 3</div>
+                        <TableMitraillette lignes={mitrailletteTop3} teamMap={teamMap} />
+                      </div>
+                    )}
+                    {showFinaleGardienCombi && mitrailletteClassement.length === 0 && gardienTotalAttempts.length > 0 && (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs text-slate-200">
                           <h3 className="text-sm font-semibold text-slate-200">Finale Atelier Gardien</h3>
@@ -980,14 +1067,14 @@ export default function ChallengePage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs text-slate-200">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold text-white">Gardien - Challenge Atelier</span>
+                            <span className="text-sm font-semibold text-white">Gardien - Gammes chronométrées</span>
                           </div>
                           <Link to="/challenge/atelier/gardien_arret" className="text-emerald-300 hover:text-emerald-200 font-semibold">
                             Voir tout
                           </Link>
                         </div>
                         <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">Top 3</div>
-                        {renderTable("Gardien - Challenge Atelier", applyFilters(groupByAtelier.jour1.gardien_arret, "gardien_arret", { limitTop: 3 }), { hideTitle: true })}
+                        {renderTable("Gardien - Gammes chronométrées", applyFilters(groupByAtelier.jour1.gardien_arret, "gardien_arret", { limitTop: 3 }), { hideTitle: true })}
                       </div>
                     )}
                   </div>
@@ -1058,20 +1145,25 @@ function GardienTotalTable({
   );
 }
 
-function GardienJ3SlotCard({
+function GardienSlotCard({
   label,
   players,
   teamMap,
   buildLogoUrl,
   statusBadgeClass,
   statusLabel,
+  renderPlace,
+  vide = "Aucun gardien.",
 }: {
   label?: string;
-  players: GardienJ3Player[];
+  players: GardienFinalesPlayer[];
   teamMap: Map<string, { id: string; name: string; logoUrl?: string | null }>;
   buildLogoUrl: (name: string) => string;
-  statusBadgeClass: (status?: GardienJ3Player["status"]) => string;
-  statusLabel: (status?: GardienJ3Player["status"]) => string;
+  statusBadgeClass: (status?: GardienFinalesPlayer["status"]) => string;
+  statusLabel: (status?: GardienFinalesPlayer["status"]) => string;
+  /** Place d'arrivée d'une course validée. */
+  renderPlace: (player: GardienFinalesPlayer) => React.ReactNode;
+  vide?: string;
 }) {
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3 space-y-2">
@@ -1079,7 +1171,7 @@ function GardienJ3SlotCard({
         <span className="text-sm font-semibold text-white">{label}</span>
       )}
       {players.length === 0 ? (
-        <p className="text-slate-300 text-xs">Aucun gardien.</p>
+        <p className="text-slate-300 text-xs">{vide}</p>
       ) : (
         <ul className="space-y-2">
           {players.map((player) => {
@@ -1104,11 +1196,14 @@ function GardienJ3SlotCard({
                     )}
                   </div>
                 </div>
-                {player.status ? (
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(player.status)}`}>
-                    {statusLabel(player.status)}
-                  </span>
-                ) : null}
+                <span className="flex shrink-0 items-center gap-2">
+                  {renderPlace(player)}
+                  {player.status ? (
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(player.status)}`}>
+                      {statusLabel(player.status)}
+                    </span>
+                  ) : null}
+                </span>
               </li>
             );
           })}

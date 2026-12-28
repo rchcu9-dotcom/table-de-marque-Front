@@ -337,7 +337,7 @@ describe("meilleursChallenge (R1, CA1)", () => {
     expect(m.tir).toEqual([{ name: "Alice", numero: 7, poste: "Attaquant", resultLabel: "0 pts" }]);
   });
 
-  it("agilité : pénalités de 3 s ajoutées avant le tri", () => {
+  it("agilité : pénalités de 5 s par défaut ajoutées avant le tri", () => {
     const m = meilleursChallenge(
       [
         tentative({ joueurId: "1", atelierType: "glisse_crosse", metrics: { type: "glisse_crosse", tempsMs: 28000, penalites: 2 } }),
@@ -346,7 +346,18 @@ describe("meilleursChallenge (R1, CA1)", () => {
       ],
       effectif,
     );
-    expect(m.agilite.map((j) => `${j.name} ${j.resultLabel}`)).toEqual(["Bob 31.00 s", "Alice 34.00 s"]);
+    expect(m.agilite.map((j) => `${j.name} ${j.resultLabel}`)).toEqual(["Bob 31.00 s", "Alice 38.00 s"]);
+  });
+
+  it("agilité : pénalité de l'édition (metrics.penaliteMs) appliquée", () => {
+    const m = meilleursChallenge(
+      [
+        tentative({ joueurId: "1", atelierType: "glisse_crosse", metrics: { type: "glisse_crosse", tempsMs: 28000, penalites: 2, penaliteMs: 1000 } }),
+        tentative({ joueurId: "2", joueurName: "Bob", atelierType: "glisse_crosse", metrics: { type: "glisse_crosse", tempsMs: 31000, penalites: 0, penaliteMs: 1000 } }),
+      ],
+      effectif,
+    );
+    expect(m.agilite.map((j) => `${j.name} ${j.resultLabel}`)).toEqual(["Alice 30.00 s", "Bob 31.00 s"]);
   });
 
   it("gardien atelier : tous les gardiens triés par temps", () => {

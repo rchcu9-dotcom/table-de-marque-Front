@@ -42,10 +42,12 @@ export type MockBackOptions = {
   /**
    * Challenge (spec challenge-joueurs-sans-saisie-affiches-comme-resultats) :
    * `equipes[id]` = corps de GET /challenge/equipes/:id (404 si absent) ; `all` = corps de
-   * GET /challenge/all (défaut : vide). j1/momentum, vitesse/j3, gardien/j3 et classement-global
+   * GET /challenge/all (défaut : vide) ; `vitesse` = corps de GET /challenge/vitesse/j2
+   * (défaut : aucun slot) ; `gardien` = corps de GET /challenge/gardien/j2 ; `mitraillette` =
+   * corps de GET /challenge/gardien/mitraillette. j1/momentum et classement-global
    * renvoient des réponses vides. Sans cette option : 404 sur /challenge/*.
    */
-  challenge?: { equipes?: Record<string, unknown>; all?: unknown };
+  challenge?: { equipes?: Record<string, unknown>; all?: unknown; vitesse?: unknown; gardien?: unknown; mitraillette?: unknown };
   /** Corps renvoyé par GET /presentation. Par défaut : tableau vide. */
   presentationGroupes?: unknown[];
   /**
@@ -535,7 +537,14 @@ export async function startMockBack(
       }
       if (chemin === "/challenge/all") return json(200, options.challenge.all ?? { jour1: [], jour3: [], autres: [] });
       if (chemin === "/challenge/j1/momentum" || chemin === "/challenge/classement-global") return json(200, []);
-      if (chemin === "/challenge/vitesse/j3" || chemin === "/challenge/gardien/j3") return json(200, { slots: {} });
+      if (chemin === "/challenge/vitesse/j2") return json(200, options.challenge.vitesse ?? { slots: {} });
+      if (chemin === "/challenge/gardien/j2") return json(200, options.challenge.gardien ?? { slots: {} });
+      if (chemin === "/challenge/gardien/mitraillette") {
+        return json(
+          200,
+          options.challenge.mitraillette ?? { disponible: false, penaliteButS: null, scheduledAt: null, passes: 0, total: 0, classement: [] },
+        );
+      }
       return json(404, { message: "Not found" });
     }
 

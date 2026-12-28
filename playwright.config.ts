@@ -5,6 +5,10 @@ process.env.VITE_API_BASE_URL = process.env.VITE_API_BASE_URL ?? "http://localho
 
 export default defineConfig({
   testDir: "tests/e2e",
+  use: {
+    // Le service worker (public/sw.js) pourrait perturber les suites qui interceptent le réseau.
+    serviceWorkers: "block",
+  },
   webServer: {
     command: "pnpm build && pnpm preview --port 4174",
     url: "http://localhost:4174",

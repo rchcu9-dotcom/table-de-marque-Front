@@ -14,6 +14,7 @@ import { jourDeDate, libelleJour } from "./structureTournoi";
 import { formatCreneau } from "./formatCreneau";
 import { estGroupePoule, libelleNature, libellePlaces } from "./tableau5v5";
 import { getNamingPartnerForCode } from "./namingPartners";
+import { resultatGlisseMs } from "./challengeGlisse";
 
 /**
  * Fiche équipe pilotée par la formule sportive (spec ux-fiche-equipe-selon-formule, Arch D2-D5).
@@ -317,7 +318,6 @@ export type MeilleursChallenge = {
 };
 
 const ATELIER_GARDIEN_VITESSE = "atelier-gardien-vitesse";
-const PENALITE_AGILITE_MS = 3000;
 const NB_MEILLEURS = 2;
 
 const secondes = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
@@ -350,7 +350,7 @@ export function meilleursChallenge(
     .filter((a) => a.metrics.type === "glisse_crosse" && a.metrics.tempsMs > 0)
     .map((a) => {
       const m = a.metrics as { tempsMs: number; penalites: number };
-      return { a, v: m.tempsMs + m.penalites * PENALITE_AGILITE_MS };
+      return { a, v: resultatGlisseMs(m) };
     })
     .sort((x, y) => x.v - y.v)
     .slice(0, NB_MEILLEURS)

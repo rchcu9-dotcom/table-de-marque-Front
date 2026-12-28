@@ -36,6 +36,13 @@ vi.mock("../../api/parametresSportifs", () => ({
   deleteCreneauActivite: vi.fn(),
 }));
 
+// Bloc « Pénalités du challenge » (feature challenge J1 joueurs) : testé dans
+// ParametresSportifsPage.challenge.test.tsx ; ici sa lecture échoue, sans appel réseau.
+vi.mock("../../api/challengeSaisie", async (orig) => ({
+  ...(await orig<typeof import("../../api/challengeSaisie")>()),
+  fetchParametresChallenge: vi.fn().mockRejectedValue(new Error("non testé ici")),
+}));
+
 import * as api from "../../api/parametresSportifs";
 
 const PARAMETRES_MOCK: ParametresSportifs = {

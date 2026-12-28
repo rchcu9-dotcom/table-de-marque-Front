@@ -13,11 +13,10 @@ import {
   EQUIPES_2027_ORDRE_ATTENDU,
 } from "../../../utils/__tests__/fixtures/equipes2027.fixture";
 
-type SelectedTeam = { id: string; name: string; logoUrl?: string; muted?: boolean };
+type SelectedTeam = { id: string; name: string; logoUrl?: string };
 
 let mockSelectedTeam: SelectedTeam | null = null;
 const mockSetSelectedTeam = vi.fn();
-const mockToggleMuted = vi.fn();
 const mockNavigate = vi.fn();
 
 const DEFAULT_TEAMS: Team[] = [
@@ -39,7 +38,16 @@ vi.mock("../../../providers/SelectedTeamProvider", () => ({
   useSelectedTeam: () => ({
     selectedTeam: mockSelectedTeam,
     setSelectedTeam: mockSetSelectedTeam,
-    toggleMuted: mockToggleMuted,
+  }),
+}));
+
+// Notifications (ADR-010) : MASQUE par défaut, comme hors provider.
+let mockEtatNotifications = "MASQUE";
+vi.mock("../../../providers/NotificationsProvider", () => ({
+  useNotifications: () => ({
+    notifications: { etat: mockEtatNotifications },
+    activer: vi.fn(),
+    desactiver: vi.fn(),
   }),
 }));
 
@@ -102,6 +110,7 @@ function renderTopBar() {
 
 beforeEach(() => {
   mockSelectedTeam = null;
+  mockEtatNotifications = "MASQUE";
   mockAuthUser = null;
   mockEtape = "CLOTUREE";
   mockRole = null;
@@ -110,7 +119,6 @@ beforeEach(() => {
   mockTeams = DEFAULT_TEAMS;
   mockEditionFormule = undefined;
   mockSetSelectedTeam.mockClear();
-  mockToggleMuted.mockClear();
   mockNavigate.mockClear();
 });
 
@@ -140,7 +148,7 @@ describe("TopBar — sélecteur d'équipe", () => {
     expect(screen.queryByText("Suivre une équipe")).not.toBeInTheDocument();
     const img = screen.getByRole("img", { name: "Rennes" });
     expect(img).toHaveAttribute("src", "logo-rennes");
-    expect(screen.getByTitle("Ne plus suivre : Rennes")).toBeInTheDocument();
+    expect(screen.getByTitle("Équipe suivie : Rennes")).toBeInTheDocument();
   });
 
   it("affiche les initiales quand l'équipe sélectionnée n'a pas de logo", () => {
@@ -151,31 +159,135 @@ describe("TopBar — sélecteur d'équipe", () => {
     expect(screen.getByText("PA")).toBeInTheDocument();
   });
 
-  it("annule la sélection (et le filtre) au clic sur le logo de l'équipe sélectionnée", () => {
+  it("ouvre le menu au clic sur le logo, sans retirer l'équipe ; « Ne plus suivre » la retire", () => {
     mockSelectedTeam = { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" };
     renderTopBar();
 
-    fireEvent.click(screen.getByTitle("Ne plus suivre : Rennes"));
+    fireEvent.click(screen.getByRole("button", { name: "Équipe suivie : Rennes" }));
+    expect(mockSetSelectedTeam).not.toHaveBeenCalled();
 
+    fireEvent.click(screen.getByRole("button", { name: "Ne plus suivre" }));
     expect(mockSetSelectedTeam).toHaveBeenCalledWith(null);
   });
+});
 
-  it("conserve le toggle muted au double-clic sur le logo de l'équipe sélectionnée", () => {
-    mockSelectedTeam = { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" };
-    renderTopBar();
+describe("TopBar — menu de l'équipe suivie (ADR-010)", () => {
+  const RENNES = { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" };
+  const logo = () => screen.getByRole("button", { name: "Équipe suivie : Rennes" });
+  const menu = () => screen.queryByTestId("menu-equipe-suivie");
+  const ouvrir = () => {
+    mockSelectedTeam = RENNES;
+    const vue = renderTopBar();
+    fireEvent.click(logo());
+    return vue;
+  };
+  /** Vrai clic : `mousedown` puis `click`. */
+  const cliquer = (el: Element) => {
+    fireEvent.mouseDown(el);
+    fireEvent.click(el);
+  };
 
-    fireEvent.doubleClick(screen.getByTitle("Ne plus suivre : Rennes"));
+  it("annonce son état ouvert ou fermé, et prend le focus", () => {
+    ouvrir();
+    expect(logo()).toHaveAttribute("aria-expanded", "true");
+    expect(logo()).toHaveAttribute("aria-controls", menu()!.id);
+    expect(menu()).toHaveFocus();
+    cliquer(logo());
+    expect(menu()).toBeNull();
+    expect(logo()).toHaveAttribute("aria-expanded", "false");
+    expect(logo()).toHaveFocus();
+  });
 
-    expect(mockToggleMuted).toHaveBeenCalledTimes(1);
+  it.each([
+    ["Échap", () => fireEvent.keyDown(document, { key: "Escape" })],
+    ["clic extérieur", () => fireEvent.mouseDown(document.body)],
+  ])("%s : ferme, garde l'équipe, rend le focus au logo", (_cas, fermer) => {
+    ouvrir();
+    fermer();
+    expect(menu()).toBeNull();
+    expect(logo()).toHaveFocus();
     expect(mockSetSelectedTeam).not.toHaveBeenCalled();
   });
 
-  it("applique le filtre grayscale sur le logo quand l'équipe est en mode muted", () => {
-    mockSelectedTeam = { id: "rennes", name: "Rennes", logoUrl: "logo-rennes", muted: true };
-    renderTopBar();
+  it("clic ou autre touche dans le menu : reste ouvert", () => {
+    ouvrir();
+    fireEvent.mouseDown(menu()!);
+    fireEvent.keyDown(document, { key: "a" });
+    expect(menu()).not.toBeNull();
+  });
 
-    const img = screen.getByRole("img", { name: "Rennes" });
-    expect(img.className).toContain("grayscale");
+  it("« Changer d'équipe » : le sélecteur s'ouvre et reste ouvert après le même clic", () => {
+    ouvrir();
+    cliquer(screen.getByRole("button", { name: "Changer d'équipe" }));
+    expect(menu()).toBeNull();
+    expect(screen.getByText("Quelle équipe suivre ?")).toBeInTheDocument();
+    cliquer(screen.getByTitle("Paris"));
+    expect(mockSetSelectedTeam).toHaveBeenCalledWith({ id: "paris", name: "Paris", logoUrl: "logo-paris" });
+  });
+
+  it("sélecteur ouvert : le logo, Échap ou un clic extérieur le ferment", () => {
+    ouvrir();
+    for (const fermer of [
+      () => cliquer(logo()),
+      () => fireEvent.keyDown(document, { key: "Escape" }),
+      () => fireEvent.mouseDown(document.body),
+    ]) {
+      if (!menu()) fireEvent.click(logo());
+      cliquer(screen.getByRole("button", { name: "Changer d'équipe" }));
+      fermer();
+      expect(screen.queryByText("Quelle équipe suivre ?")).not.toBeInTheDocument();
+      expect(menu()).toBeNull();
+    }
+  });
+
+  it.each([
+    ["PROPOSE", true],
+    ["IOS_A_INSTALLER", true],
+    ["MASQUE", false],
+  ])("après le choix d'une équipe, état %s : menu ouvert = %s", (etat, ouvert) => {
+    mockEtatNotifications = etat;
+    mockSetSelectedTeam.mockImplementationOnce((t) => (mockSelectedTeam = t));
+    renderTopBar();
+    fireEvent.click(screen.getByTestId("topbar-suivre-equipe"));
+    cliquer(screen.getByTitle("Rennes"));
+    expect(menu() !== null).toBe(ouvert);
+  });
+
+  it("« Ne plus suivre » : le focus passe au bouton « Suivre une équipe »", () => {
+    mockSetSelectedTeam.mockImplementationOnce((t) => (mockSelectedTeam = t));
+    ouvrir();
+    cliquer(screen.getByRole("button", { name: "Ne plus suivre" }));
+    expect(menu()).toBeNull();
+    expect(screen.getByTestId("topbar-suivre-equipe")).toHaveFocus();
+  });
+
+  it.each([
+    ["MASQUE", "le logo"],
+    ["PROPOSE", "le menu"],
+  ])("choix d'une équipe, état %s : le focus passe sur %s", (etat) => {
+    mockEtatNotifications = etat;
+    mockSetSelectedTeam.mockImplementationOnce((t) => (mockSelectedTeam = t));
+    renderTopBar();
+    fireEvent.click(screen.getByTestId("topbar-suivre-equipe"));
+    cliquer(screen.getByTitle("Rennes"));
+    expect(etat === "MASQUE" ? logo() : menu()).toHaveFocus();
+  });
+
+  it("fonction inactive : pas d'entrée « Notifications », le reste du menu fonctionne", () => {
+    ouvrir();
+    expect(screen.queryByTestId("bloc-notifications")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ne plus suivre" })).toBeInTheDocument();
+  });
+
+  it("équipe retirée ailleurs (déconnexion) : le menu ne se rouvre pas avec la suivante", () => {
+    const { rerender } = ouvrir();
+    const relire = () => rerender(<MemoryRouter><TopBar /></MemoryRouter>);
+    mockSelectedTeam = null;
+    relire();
+    expect(menu()).toBeNull();
+    mockSelectedTeam = RENNES;
+    relire();
+    expect(menu()).toBeNull();
   });
 });
 
@@ -530,7 +642,6 @@ describe("TopBar — sélecteur borné par la formule du tournoi (accueil-equipe
       id: "Champigny",
       name: "Champigny",
       logoUrl: "http://localhost:5173/assets/logos/champigny.png",
-      muted: false,
     });
   });
 });
@@ -587,6 +698,6 @@ describe("TopBar — sélecteur d'équipe en mobile (R6, CA3)", () => {
     renderTopBar();
 
     expect(screen.queryByTestId("topbar-suivre-equipe")).not.toBeInTheDocument();
-    expect(screen.getByTitle("Ne plus suivre : Rennes").className).toContain("h-10 w-10");
+    expect(screen.getByTitle("Équipe suivie : Rennes").className).toContain("h-10 w-10");
   });
 });

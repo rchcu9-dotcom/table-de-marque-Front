@@ -3,8 +3,10 @@ import Tabs from "../navigation/Tabs";
 import { useSelectedTeam } from "../../providers/SelectedTeamProvider";
 import { useEquipesTournoi } from "../../hooks/useEquipesTournoi";
 import { useInscriptionSession } from "../../hooks/useInscriptionSession";
+import { useNotifications } from "../../providers/NotificationsProvider";
 import { NOM_TOURNOI_PAR_DEFAUT, titreCourt } from "../../utils/navigation";
 import AuthButton from "./AuthButton";
+import MenuEquipeSuivie, { LARGEUR_MENU_PX } from "./equipeSuivie/MenuEquipeSuivie";
 
 /**
  * En-tête (spec ux-nav-onglets-debordement-vers-plus) : titre, onglets « priority+ » (≥ md),
@@ -14,21 +16,45 @@ import AuthButton from "./AuthButton";
 export default function TopBar() {
   const [selectorOpen, setSelectorOpen] = React.useState(false);
   const [selectorPos, setSelectorPos] = React.useState<{ top: number; right: number }>({ top: 64, right: 12 });
-  const selectorBtnRef = React.useRef<HTMLElement | null>(null);
-  const { selectedTeam, setSelectedTeam, toggleMuted } = useSelectedTeam();
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const selectorBtnRef = React.useRef<HTMLDivElement | null>(null);
+  const selectorPanelRef = React.useRef<HTMLDivElement | null>(null);
+  const menuId = React.useId();
+  const { selectedTeam, setSelectedTeam } = useSelectedTeam();
+  const { notifications } = useNotifications();
   const { data: equipesTournoi } = useEquipesTournoi();
   const { edition, planningPublie } = useInscriptionSession();
   const nomTournoi = edition?.nom ?? NOM_TOURNOI_PAR_DEFAUT;
   // R7 : sous 480 px, nom sans « Tournoi » (Arch D8).
   const nomCourt = titreCourt(edition?.nom, edition?.annee);
 
-  const updateSelectorPos = React.useCallback(() => {
+  // Mesuré à l'ouverture, une fois l'en-tête à jour : le logo remplace le bouton texte.
+  React.useLayoutEffect(() => {
+    if (!selectorOpen && !menuOpen) return;
     const rect = selectorBtnRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setSelectorPos({
-      top: rect.bottom + 4,
-      right: Math.max(8, window.innerWidth - rect.right - 4),
-    });
+    const right = window.innerWidth - rect.right - 4;
+    // Le menu, plus large, ne doit pas sortir de l'écran par la gauche.
+    const rightMax = menuOpen ? window.innerWidth - LARGEUR_MENU_PX - 8 : Infinity;
+    setSelectorPos({ top: rect.bottom + 4, right: Math.max(8, Math.min(right, rightMax)) });
+  }, [selectorOpen, menuOpen]);
+
+  // Équipe retirée ailleurs (déconnexion) : le menu ne doit pas se rouvrir avec la suivante.
+  if (menuOpen && !selectedTeam) setMenuOpen(false);
+
+  const focusDeclencheur = () => selectorBtnRef.current?.querySelector("button")?.focus();
+
+  // Le bouton de la barre change avec l'équipe suivie : le focus se rend une fois le nouveau affiché.
+  const focusARendre = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!focusARendre.current) return;
+    focusARendre.current = false;
+    focusDeclencheur();
+  });
+
+  const fermerMenu = React.useCallback(() => {
+    setMenuOpen(false);
+    focusDeclencheur();
   }, []);
 
   React.useEffect(() => {
@@ -38,23 +64,39 @@ export default function TopBar() {
 
   React.useEffect(() => {
     if (!selectorOpen) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (selectorBtnRef.current && selectorBtnRef.current.contains(e.target as Node)) return;
+    // `mousedown` et non `click` : « Changer d'équipe » ouvre le sélecteur pendant son propre clic,
+    // qui le refermerait aussitôt.
+    const onPointer = (e: MouseEvent) => {
+      const cible = e.target as Node;
+      if (selectorBtnRef.current?.contains(cible) || selectorPanelRef.current?.contains(cible)) return;
       setSelectorOpen(false);
     };
-    document.addEventListener("click", onClickOutside);
-    return () => document.removeEventListener("click", onClickOutside);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setSelectorOpen(false);
+      focusDeclencheur();
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [selectorOpen]);
 
   const onSelectTeam = (id: string | null) => {
     setSelectorOpen(false);
+    // Si le menu s'ouvre ensuite, il prend lui-même le focus.
+    focusARendre.current = true;
     if (!id) {
       setSelectedTeam(null);
       return;
     }
     const team = equipesTournoi.find((t) => t.id === id);
     if (team) {
-      setSelectedTeam({ id: team.id, name: team.name, logoUrl: team.logoUrl ?? undefined, muted: false });
+      setSelectedTeam({ id: team.id, name: team.name, logoUrl: team.logoUrl ?? undefined });
+      // Montre « Me prévenir » sans autre clic.
+      setMenuOpen(notifications.etat !== "MASQUE");
     }
   };
 
@@ -77,26 +119,28 @@ export default function TopBar() {
         <Tabs variant="top" />
         <div className="flex items-center gap-2 min-[480px]:gap-3 min-w-0 shrink-0">
           {planningPublie ? (
-            <div className="flex items-center gap-2 shrink-0" ref={(node) => { selectorBtnRef.current = node; }}>
+            <div className="flex items-center gap-2 shrink-0" ref={selectorBtnRef}>
               {selectedTeam ? (
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedTeam(null);
-                    setSelectorOpen(false);
+                    if (menuOpen) fermerMenu();
+                    else if (selectorOpen) setSelectorOpen(false);
+                    else setMenuOpen(true);
                   }}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    toggleMuted();
-                  }}
+                  aria-label={`Équipe suivie : ${selectedTeam.name}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={menuOpen}
+                  aria-controls={menuOpen ? menuId : undefined}
+                  data-testid="topbar-equipe-suivie"
                   className="h-10 w-10 rounded-full overflow-hidden border border-slate-700 bg-slate-800/70 hover:border-amber-400 transition relative"
-                  title={`Ne plus suivre : ${selectedTeam.name}`}
+                  title={`Équipe suivie : ${selectedTeam.name}`}
                 >
                   {selectedTeam.logoUrl ? (
                     <img
                       src={selectedTeam.logoUrl}
                       alt={selectedTeam.name}
-                      className={`h-full w-full object-cover ${selectedTeam.muted ? "grayscale opacity-70" : ""}`}
+                      className="h-full w-full object-cover"
                       loading="lazy"
                     />
                   ) : (
@@ -108,10 +152,7 @@ export default function TopBar() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectorOpen((v) => !v);
-                    updateSelectorPos();
-                  }}
+                  onClick={() => setSelectorOpen((v) => !v)}
                   aria-label="Suivre une équipe"
                   data-testid="topbar-suivre-equipe"
                   className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-300 hover:text-white px-2 py-1 rounded hover:bg-slate-800/70 transition max-[479px]:h-10 max-[479px]:w-10 max-[479px]:justify-center max-[479px]:rounded-full max-[479px]:border max-[479px]:border-slate-700"
@@ -130,11 +171,30 @@ export default function TopBar() {
       </div>
       {planningPublie && selectorOpen ? (
         <TeamSelectorDropdown
+          panneauRef={selectorPanelRef}
           top={selectorPos.top}
           right={selectorPos.right}
           teams={equipesTournoi}
           onSelect={onSelectTeam}
           selectedId={selectedTeam?.id ?? null}
+        />
+      ) : null}
+      {planningPublie && menuOpen && selectedTeam ? (
+        <MenuEquipeSuivie
+          id={menuId}
+          equipe={selectedTeam}
+          ancre={selectorPos}
+          declencheurRef={selectorBtnRef}
+          onChanger={() => {
+            fermerMenu();
+            setSelectorOpen(true);
+          }}
+          onNePlusSuivre={() => {
+            setMenuOpen(false);
+            focusARendre.current = true;
+            setSelectedTeam(null);
+          }}
+          onClose={fermerMenu}
         />
       ) : null}
     </header>
@@ -147,11 +207,12 @@ type TeamSelectorProps = {
   selectedId: string | null;
   top: number;
   right: number;
+  panneauRef: React.Ref<HTMLDivElement>;
 };
 
-function TeamSelectorDropdown({ teams, onSelect, selectedId, top, right }: TeamSelectorProps) {
+function TeamSelectorDropdown({ teams, onSelect, selectedId, top, right, panneauRef }: TeamSelectorProps) {
   return (
-    <div className="fixed z-[998]" style={{ top: `${top}px`, right: `${right}px` }}>
+    <div ref={panneauRef} className="fixed z-[998]" style={{ top: `${top}px`, right: `${right}px` }}>
       <div className="border border-slate-800 bg-slate-950/95 backdrop-blur px-3 py-2 shadow-lg rounded-lg max-h-[70vh] overflow-auto min-w-[220px]">
         <div className="text-xs font-semibold text-slate-300 mb-2 px-1">Quelle équipe suivre ?</div>
         <div className="grid grid-cols-4 gap-2">

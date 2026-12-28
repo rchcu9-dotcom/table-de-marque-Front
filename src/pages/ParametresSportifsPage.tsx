@@ -25,6 +25,7 @@ import {
 import ParametresTemporelsForm from "../components/planning/ParametresTemporelsForm";
 import FormatCompetitionForm from "../components/planning/FormatCompetitionForm";
 import DureesPenaliteForm from "../components/planning/DureesPenaliteForm";
+import ParametresChallengeDialog from "../components/tableDeMarque/challenge/ParametresChallengeDialog";
 import EditionJoursTable from "../components/planning/EditionJoursTable";
 import ActiviteCatalogueTable from "../components/planning/ActiviteCatalogueTable";
 import CreneauxActiviteTable from "../components/planning/CreneauxActiviteTable";
@@ -169,6 +170,14 @@ export default function ParametresSportifsPage() {
               readOnly={readOnly}
             />
           </div>
+
+          {/* Pénalités du challenge : hors du verrou de la formule sportive,
+              modifiables pendant le tournoi (spec challenge J1 joueurs). */}
+          {editionId !== undefined && token && (
+            <div className="tdm-ecran bg-slate-800 border border-slate-700 rounded-xl p-4">
+              <ParametresChallengeDialog editionId={editionId} token={token} enLigne />
+            </div>
+          )}
 
           <div className="bg-slate-800 border border-slate-700 rounded-xl p-4">
             <FormatCompetitionForm

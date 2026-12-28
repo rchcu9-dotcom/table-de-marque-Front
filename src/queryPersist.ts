@@ -20,8 +20,11 @@ export function setupQueryPersistence() {
       // et hydrate() plante ensuite ("promise.then is not a function") en
       // tentant de la relire — invalidant tout le cache persistant au boot
       // suivant (queries qui restent bloquées en chargement indéfiniment).
+      // "notifications" : une ancienne clé VAPID ne doit pas resservir (ADR-010).
       shouldDehydrateQuery: (query) =>
-        query.queryKey[0] !== "matches" && query.state.status === "success",
+        query.queryKey[0] !== "matches" &&
+        query.queryKey[0] !== "notifications" &&
+        query.state.status === "success",
       // Les mutations en attente ne sont pas rejouées après un reload (pas
       // sûr de le faire aveuglément) et n'ont pas besoin d'être persistées.
       shouldDehydrateMutation: () => false,

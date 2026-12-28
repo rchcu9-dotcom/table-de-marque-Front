@@ -6,13 +6,11 @@ type SelectedTeam = {
   id: string;
   name: string;
   logoUrl?: string;
-  muted?: boolean;
 };
 
 type SelectedTeamContextValue = {
   selectedTeam: SelectedTeam | null;
   setSelectedTeam: (team: SelectedTeam | null) => void;
-  toggleMuted: () => void;
 };
 
 const SelectedTeamContext = createContext<SelectedTeamContextValue | undefined>(undefined);
@@ -25,7 +23,8 @@ export function SelectedTeamProvider({ children }: { children: React.ReactNode }
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Partial<SelectedTeam>;
       if (!parsed.id || !parsed.name) return null;
-      return { id: parsed.id, name: parsed.name, logoUrl: parsed.logoUrl, muted: parsed.muted };
+      // Une ancienne valeur `muted` (mode retiré) est ignorée.
+      return { id: parsed.id, name: parsed.name, logoUrl: parsed.logoUrl };
     } catch (e) {
       console.warn("Failed to read selected team from storage", e);
       return null;
@@ -45,24 +44,10 @@ export function SelectedTeamProvider({ children }: { children: React.ReactNode }
     }
   };
 
-  const toggleMuted = () => {
-    setSelectedTeamState((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev, muted: !prev.muted };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch (e) {
-        console.warn("Failed to persist selected team", e);
-      }
-      return next;
-    });
-  };
-
   const value = useMemo(
     () => ({
       selectedTeam,
       setSelectedTeam,
-      toggleMuted,
     }),
     [selectedTeam],
   );

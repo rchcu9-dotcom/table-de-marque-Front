@@ -44,7 +44,7 @@ function suivreAppelsChallenge(page: Page): string[] {
   const appels: string[] = [];
   page.on("request", (req) => {
     const url = new URL(req.url());
-    if (url.pathname === "/challenge/j1/momentum" || url.pathname === "/challenge/vitesse/j3") appels.push(url.pathname);
+    if (url.pathname === "/challenge/j1/momentum" || url.pathname === "/challenge/vitesse/j2") appels.push(url.pathname);
   });
   return appels;
 }
@@ -92,7 +92,7 @@ test.describe("Accueil — blocs et bandeau construits depuis la formule sportiv
     await expect(page.getByTestId("home-momentum-center-challenge-101")).toContainText("09:30");
     // R2 : momentum demandé (bloc challenge du jour), finales vitesse jamais (pas de 3v3).
     expect(appels).toContain("/challenge/j1/momentum");
-    expect(appels).not.toContain("/challenge/vitesse/j3");
+    expect(appels).not.toContain("/challenge/vitesse/j2");
   });
 
   test("CA4 — bandeau public : « À suivre » avec le jour, jamais « Focus » ni « Précédent »", async ({ page }) => {

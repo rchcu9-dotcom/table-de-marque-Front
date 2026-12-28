@@ -13,7 +13,6 @@ let dateNowSpy: ReturnType<typeof vi.spyOn> | null = null;
 let mockSelectedTeam: {
   selectedTeam: { id: string; name: string; logoUrl?: string } | null;
   setSelectedTeam: ReturnType<typeof vi.fn>;
-  toggleMuted: ReturnType<typeof vi.fn>;
 };
 
 vi.mock("../../api/match", () => ({
@@ -83,7 +82,6 @@ beforeEach(() => {
   mockSelectedTeam = {
     selectedTeam: null,
     setSelectedTeam: vi.fn(),
-    toggleMuted: vi.fn(),
   };
 });
 
@@ -114,7 +112,6 @@ describe("HomePage load rapide", () => {
     mockSelectedTeam = {
       selectedTeam: { id: "rennes", name: "Rennes", logoUrl: "logo-rennes" },
       setSelectedTeam: vi.fn(),
-      toggleMuted: vi.fn(),
     };
 
     await renderHome();

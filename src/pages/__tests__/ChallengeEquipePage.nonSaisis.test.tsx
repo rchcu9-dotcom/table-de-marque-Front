@@ -21,8 +21,9 @@ vi.mock("../../hooks/useChallengeByEquipe", () => ({
 vi.mock("../../hooks/useChallengeJ1Momentum", () => ({
   useChallengeJ1Momentum: () => ({ data: [], isLoading: false, isError: false }),
 }));
-vi.mock("../../hooks/useChallengeGardienJ3", () => ({
-  useChallengeGardienJ3: () => ({ data: undefined, isLoading: false, isError: false }),
+vi.mock("../../hooks/useChallengeMitraillette", () => ({ useChallengeMitraillette: () => ({ data: undefined }) }));
+vi.mock("../../hooks/useChallengeGardienFinales", () => ({
+  useChallengeGardienFinales: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 const ns = (joueurId: string, joueurName: string, atelierId: string): ChallengeNonSaisi => ({
@@ -203,7 +204,7 @@ describe("ChallengeEquipePage — joueurs non saisis", () => {
           atelierId: "atelier-gardien-arret",
           atelierType: "gardien_arret",
           phase: "Jour 1 - Gardiens",
-          metrics: { type: "gardien_arret", tempsMs: 30000, nbButs: 2, tempsTotal: 0 },
+          metrics: { type: "gardien_arret", tempsMs: 30000, nbButs: 2, tempsTotal: 40000 },
         }),
       ],
       nonSaisis: equipeVierge().nonSaisis!.filter((n) => n.atelierId !== "atelier-gardien-arret"),

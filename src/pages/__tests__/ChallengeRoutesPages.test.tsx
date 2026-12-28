@@ -109,6 +109,10 @@ vi.mock("../../hooks/useTeams", () => ({
   }),
 }));
 
+vi.mock("../../hooks/useChallengeVitesseFinales", () => ({
+  useChallengeVitesseFinales: () => ({ data: undefined, isLoading: false, isError: false }),
+}));
+
 vi.mock("../../hooks/useChallengeAll", () => ({
   useChallengeAll: () => ({
     data: challengeAll,
@@ -129,8 +133,9 @@ vi.mock("../../hooks/useChallengeJ1Momentum", () => ({
   useChallengeJ1Momentum: () => ({ data: [], isLoading: false, isError: false }),
 }));
 
-vi.mock("../../hooks/useChallengeGardienJ3", () => ({
-  useChallengeGardienJ3: () => ({ data: undefined, isLoading: false, isError: false }),
+vi.mock("../../hooks/useChallengeMitraillette", () => ({ useChallengeMitraillette: () => ({ data: undefined }) }));
+vi.mock("../../hooks/useChallengeGardienFinales", () => ({
+  useChallengeGardienFinales: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 vi.mock("../../providers/SelectedTeamProvider", () => ({

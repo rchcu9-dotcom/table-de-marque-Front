@@ -11,8 +11,11 @@ import { SelectedTeamProvider, SelectedTeamAuthSync } from './providers/Selected
 import { queryClient } from './queryClient';
 import { setupQueryPersistence } from './queryPersist';
 import { AuthProvider } from './auth/AuthContext';
+import { NotificationsProvider } from './providers/NotificationsProvider';
+import { enregistrerServiceWorker } from './push/serviceWorker';
 
 setupQueryPersistence();
+void enregistrerServiceWorker();
 
 if (import.meta.env.DEV) {
   // Aid local troubleshooting of env injection
@@ -27,9 +30,11 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
         <ChallengeStreamListener />
         <AuthProvider>
           <SelectedTeamAuthSync />
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+          <NotificationsProvider>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </NotificationsProvider>
         </AuthProvider>
       </SelectedTeamProvider>
       {/* Spec ux-nav-onglets-debordement-vers-plus R8 : sur demande seulement (le bouton flottant

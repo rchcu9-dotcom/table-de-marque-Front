@@ -10,6 +10,9 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: "http://localhost:4174",
+    // Le service worker (public/sw.js) pourrait perturber les suites qui interceptent le réseau.
+    // Une suite qui en a besoin l'autorise avec `test.use({ serviceWorkers: "allow" })`.
+    serviceWorkers: "block",
   },
   webServer: {
     command: "pnpm build && pnpm preview --port 4174",

@@ -8,7 +8,7 @@ test.describe("Live page fallback UX", () => {
   // fallback silencieux quand /live/status est en erreur"). Ce spec en
   // vérifie l'équivalent en navigateur réel : ni data-testid `live-iframe`,
   // ni `live-error` ne doivent apparaître, seuls les blocs YouTube/Facebook
-  // restent visibles.
+  // restent visibles. Le lien YouTube demande une chaîne connue (R4) : il est masqué si le statut échoue.
   test("n'affiche ni lecteur ni message d'erreur quand aucun live n'est actif (fallback silencieux)", async ({
     page,
   }) => {
@@ -18,6 +18,7 @@ test.describe("Live page fallback UX", () => {
         contentType: "application/json",
         body: JSON.stringify({
           isLive: false,
+          channelUrl: "https://www.youtube.com/@rchc",
           mode: "fallback",
           fallbackEmbedUrl: "https://www.youtube.com/embed/fallback-id",
           sourceState: "ok",
@@ -38,9 +39,12 @@ test.describe("Live page fallback UX", () => {
       await route.fulfill({ status: 500 });
     });
 
+    const statut = page.waitForResponse("**/live/status");
     await page.goto("http://localhost:4174/live");
+    await statut;
 
-    await expect(page.getByTestId("youtube-channel-link")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Live du tournoi" })).toBeVisible();
+    await expect(page.getByTestId("youtube-channel-link")).toHaveCount(0);
     await expect(page.getByTestId("live-iframe")).toHaveCount(0);
     await expect(page.getByTestId("live-error")).toHaveCount(0);
   });

@@ -21,7 +21,13 @@ export type ChallengeAttempt = {
   metrics:
     | { type: "vitesse"; tempsMs: number; tempsTotal?: number }
     | { type: "tir"; tirs: number[]; totalPoints: number }
-    | { type: "glisse_crosse"; tempsMs: number; penalites: number }
+    | {
+        type: "glisse_crosse";
+        tempsMs: number;
+        penalites: number;
+        /** Pénalité par porte de l'édition (ms) ; absente = 5 s par défaut. */
+        penaliteMs?: number;
+      }
     | { type: "gardien_arret"; tempsMs: number; nbButs: number; tempsTotal: number };
 };
 
@@ -48,18 +54,38 @@ export type ChallengeAllResponse = {
   autres: ChallengeAttempt[];
 };
 
-export type VitesseJ3SlotId = string;
-export type VitesseJ3Status = "qualified" | "finalist" | "winner";
-export type VitesseJ3Player = {
+export type VitesseFinalesSlotId = string;
+export type VitesseFinalesStatus = "qualified" | "finalist" | "winner";
+export type VitesseFinalesPlayer = {
   id: string;
   name: string;
   teamId: string;
   teamName?: string | null;
-  status?: VitesseJ3Status;
+  status?: VitesseFinalesStatus;
+  /** Course validée (format J2_2027) : place d'arrivée, ou null si abandon. */
+  place?: number | null;
+  abandon?: boolean;
+  rangJ1?: number;
+  tempsJ1Ms?: number;
 };
-export type ChallengeVitesseJ3Response = {
-  slots: Record<string, VitesseJ3Player[]>;
+export type QualifieVitesse = {
+  id: string;
+  name: string;
+  teamId: string;
+  teamName: string | null;
+  rangJ1: number;
+  tempsJ1Ms: number;
+  quart: number;
+};
+export type ChallengeVitesseFinalesResponse = {
+  /** Absent d'un back antérieur aux finales du J2 : format hérité. */
+  format?: "J2_2027" | "HERITE";
+  slots: Record<string, VitesseFinalesPlayer[]>;
   winnerId?: string | null;
+  courses?: Record<string, { statut: "EN_ATTENTE" | "A_COURIR" | "VALIDEE" }>;
+  /** Faux : composition des quarts encore provisoire. */
+  fige?: boolean;
+  qualifies?: QualifieVitesse[];
   phases?: Record<
     "QF" | "DF" | "F",
     {
@@ -72,27 +98,40 @@ export type ChallengeVitesseJ3Response = {
   >;
 };
 
-export type GardienJ3Status = "qualified" | "finalist" | "winner";
-export type GardienJ3Player = {
+/** Anciens noms (avant le passage des finales au J2), conservés en alias. */
+export type VitesseJ3SlotId = VitesseFinalesSlotId;
+export type VitesseJ3Status = VitesseFinalesStatus;
+export type VitesseJ3Player = VitesseFinalesPlayer;
+export type ChallengeVitesseJ3Response = ChallengeVitesseFinalesResponse;
+
+/** Finale vitesse des gardiens : même forme que les joueurs, sans quarts. */
+export type GardienFinalesPlayer = VitesseFinalesPlayer;
+export type ChallengeGardienFinalesResponse = Omit<ChallengeVitesseFinalesResponse, "phases"> & {
+  phases?: Partial<Pick<NonNullable<ChallengeVitesseFinalesResponse["phases"]>, "DF" | "F">>;
+};
+
+/** Anciens noms (avant le passage des finales au J2), conservés en alias. */
+export type GardienJ3Player = GardienFinalesPlayer;
+export type ChallengeGardienJ3Response = ChallengeGardienFinalesResponse;
+
+export type ClasseMitraillettePublic = {
+  rang: number;
   id: string;
   name: string;
   teamId: string;
-  teamName?: string | null;
-  status?: GardienJ3Status;
+  teamName: string;
+  buts: number;
+  /** Buts × pénalité par but. */
+  resultatMs: number;
+  tempsGammesMs: number | null;
 };
-export type ChallengeGardienJ3Response = {
-  slots: Record<string, GardienJ3Player[]>;
-  winnerId?: string | null;
-  phases?: Record<
-    "DF" | "F",
-    {
-      label: string;
-      scheduledAt: string | null;
-      status: "planned" | "ongoing" | "finished";
-      visible: boolean;
-      homeVisible: boolean;
-    }
-  >;
+export type ChallengeMitrailletteResponse = {
+  disponible: boolean;
+  penaliteButS: number | null;
+  scheduledAt: string | null;
+  passes: number;
+  total: number;
+  classement: ClasseMitraillettePublic[];
 };
 
 export type ChallengeJ1MomentumEntry = {
@@ -124,13 +163,18 @@ export async function fetchChallengeAll(params?: { teamId?: string | null }): Pr
   return res.json();
 }
 
-export async function fetchChallengeVitesseJ3(): Promise<ChallengeVitesseJ3Response> {
-  const res = await fetchWithRetry(`${API_BASE_URL}/challenge/vitesse/j3`);
+export async function fetchChallengeVitesseFinales(): Promise<ChallengeVitesseFinalesResponse> {
+  const res = await fetchWithRetry(`${API_BASE_URL}/challenge/vitesse/j2`);
   return res.json();
 }
 
-export async function fetchChallengeGardienJ3(): Promise<ChallengeGardienJ3Response> {
-  const res = await fetchWithRetry(`${API_BASE_URL}/challenge/gardien/j3`);
+export async function fetchChallengeGardienFinales(): Promise<ChallengeGardienFinalesResponse> {
+  const res = await fetchWithRetry(`${API_BASE_URL}/challenge/gardien/j2`);
+  return res.json();
+}
+
+export async function fetchChallengeMitraillette(): Promise<ChallengeMitrailletteResponse> {
+  const res = await fetchWithRetry(`${API_BASE_URL}/challenge/gardien/mitraillette`);
   return res.json();
 }
 

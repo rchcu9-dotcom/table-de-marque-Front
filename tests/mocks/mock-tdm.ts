@@ -1,4 +1,5 @@
 import http from "node:http";
+import { creerMockChallengeSaisie, type MockChallengeOptions, type MockChallengeSaisie } from "./mock-challenge-saisie";
 
 /**
  * Faux back de la table de marque pour les E2E (features tdm-ecran-operateur-modes-et-fil-de-glace
@@ -82,6 +83,8 @@ export type MockTdm = {
   penalites: MockPenalite[];
   /** Feature 4 : journal d'audit (valider / rouvrir), le plus récent en dernier. */
   audit: MockAudit[];
+  /** Saisie du challenge (routes challenge-saisie/*). */
+  challenge: MockChallengeSaisie;
 };
 
 /** Feature 4 (tdm-validation-resultat-et-impact) : réglage de la validation d'un match. */
@@ -207,6 +210,8 @@ export async function startMockTdm(
     effectifs?: Record<number, { numeros1: number[]; numeros2: number[]; coachs?: boolean }>;
     /** Validation déjà enregistrée (match VALIDE au démarrage). */
     validationsInitiales?: Record<number, { initiales: string; valideAt: string; vainqueurTabEquipeId: number | null }>;
+    /** Saisie du challenge : équipes et gardiens (défaut : Rennes avec 2 gardiens, Brest sans). */
+    challenge?: MockChallengeOptions;
   } = {},
 ): Promise<MockTdm> {
   const role = options.role === undefined ? "TABLE_DE_MARQUE" : options.role;
@@ -231,6 +236,7 @@ export async function startMockTdm(
   );
   const requetes: string[] = [];
   const audit: MockAudit[] = [];
+  const challenge = creerMockChallengeSaisie(options.challenge ?? {}, () => etape === "TOURNOI_DEMARRE");
   let refusProchaineEcriture: { status: number; corps: unknown } | null = null;
   const equipesDe = (n: number) => [n * 10 + 1, n * 10 + 2] as const;
   /** Score toujours recalculé depuis le journal (recomputeScore). */
@@ -609,6 +615,12 @@ export async function startMockTdm(
       return repondre(req.method === "POST" ? 201 : 200, p);
     }
 
+    if (url.pathname.startsWith("/challenge-saisie/")) {
+      if (!authentifie()) return repondre(401, { message: "Unauthorized" });
+      const corps = req.method === "PUT" ? await lireCorps(req) : undefined;
+      if (challenge.traiter(req.method ?? "", url.pathname, corps, repondre)) return;
+    }
+
     // 404 et non 500 : le front rejoue les 5xx.
     repondre(404, { message: "Not found" });
   });
@@ -620,6 +632,7 @@ export async function startMockTdm(
     buts,
     penalites,
     audit,
+    challenge,
     etat: (n) => trouver(n)!.etat,
     emettreMatchLive,
     refuserProchaineEcriture: (status, corps) => {

@@ -1,15 +1,19 @@
 import React from "react";
 import { useChallengeAll } from "../hooks/useChallengeAll";
+import { useChallengeMitraillette } from "../hooks/useChallengeMitraillette";
+import TableMitraillette from "../components/challenge/TableMitraillette";
 import { useTeams } from "../hooks/useTeams";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
 import challengeIcon from "../assets/icons/nav/challenge.png";
 import Breadcrumbs from "../components/navigation/Breadcrumbs";
 import { ACCUEIL_CRUMB, CHALLENGE_CRUMB } from "../components/navigation/breadcrumbItems";
 import { preparerRecherche } from "../utils/recherche";
+import { filtrerMitraillette } from "../utils/filtrerMitraillette";
 
 export default function ChallengeFinaleAtelierGardienPage() {
   const { selectedTeam } = useSelectedTeam();
   const { data, isLoading, isError } = useChallengeAll();
+  const { data: mitraillette, isLoading: mitrailletteEnCours } = useChallengeMitraillette();
   const { data: teams } = useTeams();
   const [search, setSearch] = React.useState("");
 
@@ -40,11 +44,20 @@ export default function ChallengeFinaleAtelierGardienPage() {
     });
   }, [data, selectedTeam, search]);
 
+  // Mitraillette du J2 (depuis 2027), sauf si seul l'ancien total combiné existe.
+  const classement = mitraillette?.classement ?? [];
+  const totalHerite = (data?.jour1 ?? []).some(
+    (a) => a.metrics.type === "gardien_arret" && a.metrics.tempsTotal > 0,
+  );
+  const afficherMitraillette = classement.length > 0 || (mitraillette?.disponible === true && !totalHerite);
+  const lignesMitraillette = filtrerMitraillette(classement, selectedTeam?.id, search);
+  const titre = afficherMitraillette ? "Mitraillette des gardiens" : "Finale Atelier Gardien";
+
   return (
     <div className="fixed inset-0 overflow-hidden">
       <div className="absolute left-0 right-0 px-4" style={{ top: "72px" }}>
         <div className="relative overflow-hidden max-w-6xl mx-auto rounded-xl border border-slate-800 bg-slate-900/90 p-4 shadow-md shadow-slate-950">
-          <Breadcrumbs items={[ACCUEIL_CRUMB, CHALLENGE_CRUMB, { label: "Finale atelier gardien" }]} />
+          <Breadcrumbs items={[ACCUEIL_CRUMB, CHALLENGE_CRUMB, { label: afficherMitraillette ? "Mitraillette" : "Finale atelier gardien" }]} />
           <div
             className="pointer-events-none absolute inset-0 opacity-10"
             style={{
@@ -60,7 +73,7 @@ export default function ChallengeFinaleAtelierGardienPage() {
               <img src={challengeIcon} alt="Challenge" className="h-full w-full object-cover scale-150" loading="lazy" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-white">Finale Atelier Gardien</h1>
+              <h1 className="text-lg font-semibold text-white">{titre}</h1>
               {selectedTeam?.name && <p className="text-slate-300 text-sm">{selectedTeam.name}</p>}
             </div>
           </div>
@@ -81,9 +94,23 @@ export default function ChallengeFinaleAtelierGardienPage() {
         style={{ top: "200px", height: "calc(100vh - 200px - 24px)" }}
       >
         <div className="max-w-6xl mx-auto h-full rounded-xl border border-slate-800 bg-slate-900/70 p-4 overflow-y-auto space-y-3">
-          {isLoading && <p className="text-slate-300 text-sm">Chargement...</p>}
+          {(isLoading || mitrailletteEnCours) && <p className="text-slate-300 text-sm">Chargement...</p>}
           {isError && <p className="text-red-400 text-sm">Erreur lors du chargement.</p>}
-          {!isLoading && !isError && (
+          {!isLoading && !mitrailletteEnCours && !isError && afficherMitraillette && (
+            <>
+              {mitraillette?.penaliteButS != null && (
+                <p className="text-slate-300 text-xs">
+                  {mitraillette.penaliteButS} s par but encaissé. À égalité, le meilleur temps aux gammes passe devant.
+                </p>
+              )}
+              {lignesMitraillette.length === 0 ? (
+                <p className="text-slate-300 text-sm">Aucune donnée disponible.</p>
+              ) : (
+                <TableMitraillette lignes={lignesMitraillette} teamMap={teamMap} />
+              )}
+            </>
+          )}
+          {!isLoading && !mitrailletteEnCours && !isError && !afficherMitraillette && (
             sorted.length === 0 ? (
               <p className="text-slate-300 text-sm">Aucune donnée disponible.</p>
             ) : (

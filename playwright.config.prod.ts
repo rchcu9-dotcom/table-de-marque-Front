@@ -9,6 +9,8 @@ export default defineConfig({
   timeout: 30_000,
   use: {
     baseURL: prodBaseUrl,
+    // Le service worker (public/sw.js) pourrait perturber les suites qui interceptent le réseau.
+    serviceWorkers: "block",
     trace: "on-first-retry",
   },
 });

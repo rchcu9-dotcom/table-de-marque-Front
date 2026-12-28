@@ -13,7 +13,7 @@ import { aCompetition, libelleJour } from "../utils/structureTournoi";
 import { plageHoraire } from "../utils/planningItems";
 import { jourParDefaut } from "../utils/planningCalendaire";
 import { useChallengeJ1Momentum } from "../hooks/useChallengeJ1Momentum";
-import { useChallengeVitesseJ3 } from "../hooks/useChallengeVitesseJ3";
+import { useChallengeVitesseFinales } from "../hooks/useChallengeVitesseFinales";
 import { useMaintenant } from "../hooks/useMaintenant";
 import { useSelectedTeam } from "../providers/SelectedTeamProvider";
 import homeIcon from "../assets/icons/nav/home.png";
@@ -691,7 +691,7 @@ export default function HomePage() {
   // R2 / Arch D7 : hooks challenge appelés seulement si le bloc challenge peut s'afficher.
   const blocChallengeParActivite = challengeParActivite(structure, jourCourant);
   const { data: challengeJ1Momentum } = useChallengeJ1Momentum({ enabled: blocChallengeParActivite });
-  const { data: challengeVitesseJ3 } = useChallengeVitesseJ3({
+  const { data: challengeVitesseFinales } = useChallengeVitesseFinales({
     enabled: !!structure?.challenge && aCompetition(structure, "3v3"),
   });
   const [layout, setLayout] = React.useState<{ topOffset: number; paddingTop: number }>({
@@ -778,8 +778,8 @@ export default function HomePage() {
     [teamLogoByName],
   );
   const phasesVitesseDuJour = React.useMemo(
-    () => phasesChallengeVitesse(challengeVitesseJ3, structure, jourCourant),
-    [challengeVitesseJ3, structure, jourCourant],
+    () => phasesChallengeVitesse(challengeVitesseFinales, structure, jourCourant),
+    [challengeVitesseFinales, structure, jourCourant],
   );
   const blocs = React.useMemo(
     () => blocsAccueil(structure, jourCourant, { phasesChallengeDuJour: phasesVitesseDuJour.length > 0 }),

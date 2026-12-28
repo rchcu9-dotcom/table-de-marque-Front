@@ -1,6 +1,6 @@
 import type { Match } from "../../api/match";
 import type { CreneauActivitePublic, StructureTournoi, TypeCompetition } from "../../api/tournoi";
-import type { ChallengeJ1MomentumEntry, ChallengeVitesseJ3Response } from "../../api/challenge";
+import type { ChallengeJ1MomentumEntry, ChallengeVitesseFinalesResponse } from "../../api/challenge";
 import { estActiviteChallenge, jourDeDate } from "../../utils/structureTournoi";
 import { resolveTeamLabel } from "../../utils/amicalTeams";
 import { formatCreneau } from "../../utils/formatCreneau";
@@ -112,7 +112,7 @@ export function passagesChallenge(
 
 /** Arch D6 : finales du challenge vitesse visibles à l'accueil et programmées le jour `jour`. */
 export function phasesChallengeVitesse(
-  data: ChallengeVitesseJ3Response | undefined,
+  data: ChallengeVitesseFinalesResponse | undefined,
   s: StructureTournoi | null | undefined,
   jour: string | null,
 ): ItemBloc[] {

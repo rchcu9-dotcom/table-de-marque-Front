@@ -579,7 +579,7 @@ export default function TeamPage() {
               <HighlightBlock title="Joueur - Vitesse (2 meilleurs)" icon={ICONS.vitesse} players={challenge.vitesse} />
               <HighlightBlock title="Joueur - Adresse au tir (2 meilleurs)" icon={ICONS.tir} players={challenge.tir} />
               <HighlightBlock title="Joueur - Agilité (2 meilleurs)" icon={ICONS.glisse} players={challenge.agilite} />
-              <HighlightBlock title="Gardien - Challenge Atelier" players={challenge.gardienAtelier} />
+              <HighlightBlock title="Gardien - Gammes chronométrées" players={challenge.gardienAtelier} />
               <HighlightBlock title="Gardien - Challenge Vitesse" players={challenge.gardienVitesse} />
             </div>
           </section>
