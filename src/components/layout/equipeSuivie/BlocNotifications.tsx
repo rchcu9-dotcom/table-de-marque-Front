@@ -63,7 +63,8 @@ function Contenu() {
       return (
         <>
           <p className={TEXTE}>
-            Recevez une notification quand l'équipe est appelée au vestiaire ou au challenge.
+            Recevez une notification quand l'équipe est appelée, 15 minutes avant son repas et à chaque but de
+            ses matchs.
           </p>
           {/* `aria-disabled` et non `disabled`, qui ferait perdre le focus au clavier. */}
           <button

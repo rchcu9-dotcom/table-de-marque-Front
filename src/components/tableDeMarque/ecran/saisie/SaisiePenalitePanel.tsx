@@ -17,7 +17,10 @@ type Props = {
   penalite?: MatchPenaliteActive;
   regles: ReglesMatch;
   ctx: ContexteControle;
-  tempsInitial: number;
+  /** Temps pré-rempli (s) ; null : à saisir (chrono en marche à l'ouverture). */
+  tempsInitial: number | null;
+  /** Temps du chrono figé à l'ouverture, proposé en un appui. */
+  tempsFige?: number | null;
   onTermine: () => void;
 };
 
@@ -34,6 +37,7 @@ export default function SaisiePenalitePanel({
   regles,
   ctx,
   tempsInitial,
+  tempsFige = null,
   onTermine,
 }: Props) {
   const typeInitial = penalite?.typePenaliteCode ?? regles.typesPenalite[0]?.code ?? "";
@@ -156,7 +160,8 @@ export default function SaisiePenalitePanel({
       </div>
 
       <ChampTempsJeu
-        initial={temps ?? tempsInitial}
+        initial={temps}
+        fige={tempsFige}
         max={regles.tempsReglementaireSecondes}
         onChange={setTemps}
         libelle="Début de la pénalité"
@@ -173,7 +178,7 @@ export default function SaisiePenalitePanel({
           type="button"
           onClick={enregistrer}
           disabled={bloque || mutation.isPending}
-          className="rounded-lg bg-amber-700 px-4 py-2 font-semibold text-white disabled:opacity-40"
+          className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-40"
         >
           {penalite ? "Enregistrer la correction" : "Enregistrer"}
         </button>

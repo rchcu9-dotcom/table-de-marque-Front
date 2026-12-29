@@ -1,18 +1,18 @@
 /**
  * Règles et formats de la saisie à la table de marque
- * (docs/specs/tdm-saisie-ergonomique-et-controles.md §2.1 à §2.3). Aucune dépendance à React.
+ * (docs/specs/tdm-saisie-ergonomique-et-controles.md §2.2 et §2.3, et
+ * docs/specs/tdm-saisie-chrono-en-marche-et-couleurs-statut.md §2.1). Aucune dépendance à React.
  */
 
-export const MESSAGE_CHRONO_EN_MARCHE =
-  "Chrono en marche : arrête-le pour saisir un but ou une pénalité.";
+export const MESSAGE_AVANT_DEMARRAGE = "Saisie possible dès le démarrage du match.";
 
 /**
- * Miroir de `assertSaisieAutorisee` (back : saisie-autorisee.ts) : chrono arrêté (EN_PAUSE),
- * ou match terminé dont le résultat n'est pas acquis (TERMINE non validé : depuis la
- * feature 4, seul VALIDE est acquis, et le journal reste modifiable jusqu'à la validation).
+ * Miroir de `assertSaisieAutorisee` (back : saisie-autorisee.ts) : match démarré, chrono en
+ * marche (EN_COURS) ou arrêté (EN_PAUSE), ou match terminé dont le résultat n'est pas acquis
+ * (TERMINE non validé : seul VALIDE est acquis, le journal reste modifiable jusque-là).
  */
 export function saisieAutorisee(etat: string, acquis: boolean): boolean {
-  return etat === "EN_PAUSE" || (etat === "TERMINE" && !acquis);
+  return etat === "EN_COURS" || etat === "EN_PAUSE" || (etat === "TERMINE" && !acquis);
 }
 
 export const MESSAGE_RESULTAT_VALIDE = "Résultat validé : rouvre le match pour corriger.";
@@ -20,9 +20,8 @@ export const MESSAGE_RESULTAT_VALIDE = "Résultat validé : rouvre le match pour
 /** Message affiché quand la saisie est fermée (null si elle est ouverte). */
 export function motifSaisieFermee(etat: string, acquis: boolean): string | null {
   if (saisieAutorisee(etat, acquis)) return null;
-  if (etat === "EN_COURS") return MESSAGE_CHRONO_EN_MARCHE;
-  if (etat === "VALIDE") return MESSAGE_RESULTAT_VALIDE;
-  return "Saisie possible chrono arrêté (match en pause).";
+  if (etat === "VALIDE" || etat === "TERMINE") return MESSAGE_RESULTAT_VALIDE;
+  return MESSAGE_AVANT_DEMARRAGE;
 }
 
 /** « 12:05 » → 725 ; « 5:3 », « 12:60 », « abc », vide → null. Minutes sur 1 à 3 chiffres. */

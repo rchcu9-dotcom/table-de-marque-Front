@@ -19,8 +19,6 @@
   --tdm-texte: #f1f5f9;         /* slate-100 */
   --tdm-attenue: #94a3b8;       /* slate-400 */
   --tdm-accent: #38bdf8;        /* sky-400 */
-  --tdm-direct: #dc2626;        /* red-600 */
-  --tdm-direct-texte: #ffffff;
   --tdm-hachure: rgba(148, 163, 184, 0.18);
 }
 
@@ -32,9 +30,45 @@
   --tdm-texte: #0f172a;         /* slate-900 */
   --tdm-attenue: #475569;       /* slate-600 */
   --tdm-accent: #0369a1;        /* sky-700 */
-  --tdm-direct: #b91c1c;        /* red-700 */
-  --tdm-direct-texte: #ffffff;
   --tdm-hachure: rgba(71, 85, 105, 0.16);
+}
+
+/*
+ * Statut du chrono (utils/statutChrono.ts) : orange à l'arrêt, rouge en marche, neutre une
+ * fois le match terminé. Ces fonds pleins ne servent à rien d'autre sur l'écran.
+ * fond / texte : bandeau et bouton ; trait : chiffres et bordure de carte.
+ */
+.tdm-ecran [data-ton="arret"] {
+  --tdm-ton-fond: #f59e0b;      /* amber-500 */
+  --tdm-ton-texte: #0f172a;     /* slate-900 : le blanc serait illisible */
+  --tdm-ton-trait: #f59e0b;
+}
+.tdm-ecran [data-ton="marche"] {
+  --tdm-ton-fond: #dc2626;      /* red-600 */
+  --tdm-ton-texte: #ffffff;
+  --tdm-ton-trait: #f87171;     /* red-400 */
+}
+.tdm-ecran [data-ton="neutre"] {
+  --tdm-ton-fond: var(--tdm-surface-2);
+  --tdm-ton-texte: var(--tdm-texte);
+  --tdm-ton-trait: var(--tdm-texte);
+}
+.tdm-ecran[data-theme="clair"] [data-ton="arret"] {
+  --tdm-ton-trait: #b45309;     /* amber-700 */
+}
+.tdm-ecran[data-theme="clair"] [data-ton="marche"] {
+  --tdm-ton-fond: #b91c1c;      /* red-700 */
+  --tdm-ton-trait: #b91c1c;
+}
+
+/* Bouton neutre : currentColor, donc lisible aussi dans .tdm-zone-heritee (sombre en thème clair). */
+.tdm-bouton-neutre {
+  background-color: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+}
+.tdm-bouton-neutre:hover:not(:disabled) {
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
 }
 
 /* Carte « Glace fermée » du fil : hachures. */
@@ -51,14 +85,6 @@
  * sombres : en thème clair, on les pose sur une surface sombre lisible plutôt
  * que de les réécrire (la feature 3 refond la saisie).
  */
-/* ChronoDisplay colore en slate-300 / emerald-400 (pensé pour fond sombre). */
-.tdm-ecran[data-theme="clair"] .tdm-chrono .text-slate-300 {
-  color: var(--tdm-texte);
-}
-.tdm-ecran[data-theme="clair"] .tdm-chrono .text-emerald-400 {
-  color: #047857; /* emerald-700 */
-}
-
 .tdm-ecran[data-theme="clair"] .tdm-zone-heritee {
   background-color: #1e293b;
   color: #f1f5f9;

@@ -79,7 +79,7 @@ describe("JournalMatch", () => {
     expect(h.onSupprimer).toHaveBeenCalledWith(expect.objectContaining({ type: "but", but: buts[0] }));
   });
 
-  it("saisie fermée (chrono en marche) : « Corriger » et « Supprimer » inactifs", () => {
+  it("saisie fermée (résultat validé) : « Corriger » et « Supprimer » inactifs", () => {
     rendre({ actif: false });
     for (const nom of ["Corriger", "Supprimer"])
       for (const b of screen.getAllByRole("button", { name: nom })) expect(b).toBeDisabled();

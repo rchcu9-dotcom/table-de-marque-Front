@@ -2,7 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { startMockTdm, TOKEN_TDM, type MockTdm } from "../mocks/mock-tdm";
 
 // docs/specs/tdm-saisie-ergonomique-et-controles.md — critère 4 (E2E : saisir, corriger,
-// supprimer puis annuler), critère 1 côté écran, critère 2 (mineure = 1 min), onglet Contrôles.
+// supprimer puis annuler), critère 2 (mineure = 1 min), onglet Contrôles.
+// Saisie chrono en marche : tdm-saisie-chrono-en-marche.spec.ts.
 // Faux back : N°29 Rennes (équipe 291 : n° 4, 9, 12, 17) – Nantes (292 : n° 5, 7, 11) ;
 // identifiant d'un joueur = équipe × 100 + numéro (n°9 de Rennes = 29109).
 
@@ -30,18 +31,6 @@ test.describe("Table de marque — saisie chrono arrêté, corrections et contr�
 
   test.afterEach(async () => {
     await mock.close();
-  });
-
-  test("critère 1 (écran) : chrono en marche, pavé inactif et message explicite", async ({ page }) => {
-    mock = await startMockTdm(MOCK_PORT, { etats: { 29: "EN_COURS" }, feuilles: true, chrono: { 29: 300 } });
-    await ouvrirEcran(page);
-
-    await expect(page.getByTestId("motif-saisie-fermee")).toHaveText(
-      "Chrono en marche : arrête-le pour saisir un but ou une pénalité.",
-    );
-    for (const id of ["saisie-but-1", "saisie-but-2", "saisie-penalite-1", "saisie-penalite-2"]) {
-      await expect(page.getByTestId(id)).toBeDisabled();
-    }
   });
 
   test("critère 4 : saisir un but, le corriger (même id), le supprimer puis annuler, puis le supprimer pour de bon", async ({ page }) => {

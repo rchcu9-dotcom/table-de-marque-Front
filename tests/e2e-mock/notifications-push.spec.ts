@@ -4,7 +4,7 @@ import { startMockBack } from "../mocks/mock-back";
 import { installerMockNotifications } from "../mocks/mock-notifications";
 
 /**
- * Notifications push, lot 1 (ADR-010) : parcours du visiteur sur téléphone (375 px).
+ * Notifications push (ADR-010) : parcours du visiteur sur téléphone (375 px).
  * API push du navigateur et routes /notifications/* simulées ; le vrai service worker n'est
  * utilisé que par le dernier bloc.
  */
@@ -49,6 +49,7 @@ test("choisir, s'abonner, changer d'équipe, recharger, désactiver, ne plus sui
 
   // « Me prévenir » sans autre clic, et aucune demande d'autorisation avant l'appui.
   await expect(bouton(page, "Me prévenir")).toBeVisible();
+  await expect(bloc(page)).toContainText("est appelée, 15 minutes avant son repas et à chaque but de ses matchs.");
   expect(await mock.nbDemandes()).toBe(0);
   const boite = (await menu(page).boundingBox())!;
   expect(boite.x).toBeGreaterThanOrEqual(0);

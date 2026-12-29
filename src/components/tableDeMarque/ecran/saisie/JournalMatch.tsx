@@ -8,7 +8,7 @@ type Props = {
   penalites: MatchPenaliteActive[];
   effectifs: EffectifsMatch;
   controles: Controle[];
-  /** Saisie ouverte (chrono arrêté) : « Corriger » et « Supprimer » actifs. */
+  /** Saisie ouverte (match démarré, résultat non validé) : « Corriger » et « Supprimer » actifs. */
   actif: boolean;
   estEnAttente: (cle: string) => boolean;
   onCorriger: (e: EvenementJournal) => void;

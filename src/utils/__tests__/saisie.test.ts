@@ -3,7 +3,7 @@ import {
   DUREE_PENALITE_MAX,
   DUREE_PENALITE_MIN,
   DUREE_PENALITE_PAS,
-  MESSAGE_CHRONO_EN_MARCHE,
+  MESSAGE_AVANT_DEMARRAGE,
   RACCOURCIS_DUREE,
   dureeValide,
   formatDuree,
@@ -15,7 +15,8 @@ import {
 } from "../saisie";
 import { tempsDeJeuCourant } from "../chrono";
 
-// docs/specs/tdm-saisie-ergonomique-et-controles.md §2.1 à §2.3.
+// docs/specs/tdm-saisie-ergonomique-et-controles.md §2.2 et §2.3 ;
+// docs/specs/tdm-saisie-chrono-en-marche-et-couleurs-statut.md §2.1.
 
 describe("saisieAutorisee (miroir de assertSaisieAutorisee)", () => {
   it.each([
@@ -23,7 +24,7 @@ describe("saisieAutorisee (miroir de assertSaisieAutorisee)", () => {
     ["EN_PAUSE", true, true],
     ["TERMINE", false, true],
     ["TERMINE", true, false],
-    ["EN_COURS", false, false],
+    ["EN_COURS", false, true],
     ["ANNONCE", false, false],
     ["PLANIFIE", false, false],
     ["VALIDE", false, false],
@@ -33,21 +34,17 @@ describe("saisieAutorisee (miroir de assertSaisieAutorisee)", () => {
 });
 
 describe("motifSaisieFermee", () => {
-  it("chrono en marche : message exact de la spec", () => {
-    expect(motifSaisieFermee("EN_COURS", false)).toBe(MESSAGE_CHRONO_EN_MARCHE);
-    expect(MESSAGE_CHRONO_EN_MARCHE).toBe("Chrono en marche : arrête-le pour saisir un but ou une pénalité.");
+  it.each(["EN_COURS", "EN_PAUSE"])("%s, saisie ouverte : null", (etat) => {
+    expect(motifSaisieFermee(etat, false)).toBeNull();
   });
 
-  it("saisie ouverte : null", () => {
-    expect(motifSaisieFermee("EN_PAUSE", false)).toBeNull();
+  it.each(["ANNONCE", "PLANIFIE"])("%s : message exact de la spec", (etat) => {
+    expect(motifSaisieFermee(etat, false)).toBe(MESSAGE_AVANT_DEMARRAGE);
+    expect(MESSAGE_AVANT_DEMARRAGE).toBe("Saisie possible dès le démarrage du match.");
   });
 
-  it.each(["ANNONCE", "PLANIFIE"])("%s : motif générique", (etat) => {
-    expect(motifSaisieFermee(etat, false)).toBe("Saisie possible chrono arrêté (match en pause).");
-  });
-
-  it("TERMINE acquis : motif générique", () => {
-    expect(motifSaisieFermee("TERMINE", true)).toMatch(/chrono arrêté/);
+  it("TERMINE acquis : résultat validé", () => {
+    expect(motifSaisieFermee("TERMINE", true)).toBe("Résultat validé : rouvre le match pour corriger.");
   });
 
   it("TERMINE non validé : saisie ouverte (journal modifiable avant validation)", () => {

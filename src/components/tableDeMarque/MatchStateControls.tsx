@@ -5,6 +5,7 @@ import {
   useTerminerMatch,
 } from "../../hooks/useMatchLive";
 import type { MatchLiveEtat } from "../../api/tableDeMarque";
+import { statutChrono } from "../../utils/statutChrono";
 
 type Props = {
   numMatch: number;
@@ -17,19 +18,10 @@ type Props = {
   avantTerminer?: () => string | null;
 };
 
-type ActionButton = {
-  label: string;
-  allowedEtats: MatchLiveEtat[];
-  className: string;
-};
-
-const ACTIONS: ActionButton[] = [
-  { label: "Lancer l'annonce", allowedEtats: ["PLANIFIE"], className: "bg-blue-700 hover:bg-blue-600" },
-  { label: "Démarrer", allowedEtats: ["ANNONCE", "EN_PAUSE"], className: "bg-emerald-700 hover:bg-emerald-600" },
-  { label: "Pause", allowedEtats: ["EN_COURS"], className: "bg-amber-700 hover:bg-amber-600" },
-  { label: "Terminer le match", allowedEtats: ["EN_PAUSE"], className: "bg-red-700 hover:bg-red-600" },
-];
-
+/**
+ * Actions du match. Le bouton du chrono (Démarrer / Pause / Reprendre) porte la couleur du
+ * bandeau de statut ; « Reprendre » appelle la même route que « Démarrer ».
+ */
 export default function MatchStateControls({ numMatch, etat, token, avantTerminer }: Props) {
   const { mutate: annoncer, isPending: pendingAnnoncer } = useAnnoncerMatch(numMatch);
   const { mutate: demarrer, isPending: pendingDemarrer } = useDemarrerMatch(numMatch);
@@ -46,31 +38,49 @@ export default function MatchStateControls({ numMatch, etat, token, avantTermine
 
   const anyPending = pendingAnnoncer || pendingDemarrer || pendingPauser || pendingTerminer;
 
-  const handleAction = (label: string) => {
-    if (label === "Lancer l'annonce") annoncer(token);
-    else if (label === "Démarrer") demarrer(token);
-    else if (label === "Pause") pauser(token);
-    else if (label === "Terminer le match") {
-      const alerte = avantTerminer?.() ?? null;
-      if (alerte && !window.confirm(`${alerte}
+  const { ton, action } = statutChrono(etat);
+  const classeBouton = "px-4 py-2 rounded font-medium text-sm transition disabled:opacity-50";
 
-Terminer le match quand même ?`)) return;
-      terminer(token);
-    }
+  const demanderFin = () => {
+    const alerte = avantTerminer?.() ?? null;
+    if (alerte && !window.confirm(`${alerte}\n\nTerminer le match quand même ?`)) return;
+    terminer(token);
   };
 
   return (
     <div className="flex flex-wrap gap-2">
-      {ACTIONS.filter((a) => a.allowedEtats.includes(etat)).map((action) => (
+      {etat === "PLANIFIE" && (
         <button
-          key={action.label}
-          onClick={() => handleAction(action.label)}
+          type="button"
+          onClick={() => annoncer(token)}
           disabled={anyPending}
-          className={`px-4 py-2 rounded font-medium text-white text-sm transition disabled:opacity-50 ${action.className}`}
+          className={`${classeBouton} bg-blue-700 text-white hover:bg-blue-600`}
         >
-          {action.label}
+          Lancer l'annonce
         </button>
-      ))}
+      )}
+      {action && (
+        <button
+          type="button"
+          data-testid="bouton-chrono"
+          data-ton={ton}
+          onClick={() => (action.id === "pauser" ? pauser(token) : demarrer(token))}
+          disabled={anyPending}
+          className={`${classeBouton} bg-[var(--tdm-ton-fond)] text-[var(--tdm-ton-texte)] hover:brightness-110`}
+        >
+          {action.libelle}
+        </button>
+      )}
+      {etat === "EN_PAUSE" && (
+        <button
+          type="button"
+          onClick={demanderFin}
+          disabled={anyPending}
+          className={`${classeBouton} tdm-bouton-neutre`}
+        >
+          Terminer le match
+        </button>
+      )}
     </div>
   );
 }

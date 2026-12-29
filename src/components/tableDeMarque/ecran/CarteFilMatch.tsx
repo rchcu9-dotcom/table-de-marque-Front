@@ -1,6 +1,7 @@
 import type { AgendaMatch } from "../../../api/tableDeMarqueAgenda";
 import type { RoleCarte } from "../../../utils/filDeGlace";
 import { heure } from "../../../utils/filDeGlace";
+import { statutChrono } from "../../../utils/statutChrono";
 import AppelEquipeButton from "../preparation/AppelEquipeButton";
 import NomEquipe from "./NomEquipe";
 
@@ -11,6 +12,8 @@ type Props = {
   aVenir: boolean;
   /** Mode du match ancre, pour son libellé. */
   ancreEnDirect: boolean;
+  /** État affiché du match ouvert (le même que le bandeau) : couleur de sa carte en direct. */
+  etatAncre: string;
   token: string;
 };
 
@@ -21,21 +24,25 @@ const LIBELLE_ROLE: Record<RoleCarte, string> = {
 };
 
 /** Carte d'un match dans le fil « Sur la glace ». */
-export default function CarteFilMatch({ match, role, aVenir, ancreEnDirect, token }: Props) {
+export default function CarteFilMatch({ match, role, aVenir, ancreEnDirect, etatAncre, token }: Props) {
   const libelle =
     role === "ancre" ? (ancreEnDirect ? "En cours" : "Prochain") : LIBELLE_ROLE[role];
+  const ton = role === "ancre" && ancreEnDirect ? statutChrono(etatAncre).ton : undefined;
   const scoreVisible = role === "precedent" && match.resultatAcquis && match.score1 !== null;
 
   return (
     <li
       data-testid={`fil-carte-${match.numMatch}`}
       data-role={role}
+      data-ton={ton}
       className={`shrink-0 w-56 rounded-lg border px-3 py-2 space-y-1 bg-[var(--tdm-surface)] ${
-        role === "ancre"
-          ? ancreEnDirect
-            ? "border-[var(--tdm-direct)] border-2"
-            : "border-[var(--tdm-accent)] border-2"
-          : "border-[var(--tdm-bord)]"
+        role !== "ancre"
+          ? "border-[var(--tdm-bord)]"
+          : ton === undefined
+            ? "border-[var(--tdm-accent)] border-2"
+            : ton === "neutre"
+              ? "border-[var(--tdm-bord)] border-2"
+              : "border-[var(--tdm-ton-trait)] border-2"
       }`}
     >
       <div className="flex items-center justify-between gap-2 text-xs text-[var(--tdm-attenue)] min-w-0">

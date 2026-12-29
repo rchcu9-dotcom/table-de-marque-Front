@@ -70,6 +70,17 @@ describe("SaisiePenalitePanel — ajout", () => {
     );
   });
 
+  it("ouvert chrono en marche : temps à saisir, reprise du temps figé", async () => {
+    rendre({ tempsInitial: null, tempsFige: 725 });
+    fireEvent.click(screen.getByTestId("numero-7"));
+    expect(screen.getByLabelText("Début de la pénalité")).toHaveValue("");
+    expect(enregistrer()).toBeDisabled();
+    fireEvent.click(screen.getByTestId("reprendre-temps"));
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(api.ajouterPenalite).toHaveBeenCalled());
+    expect(mocked(api.ajouterPenalite).mock.calls[0][1]).toMatchObject({ joueurId: 207, tempsJeuDebut: 725 });
+  });
+
   it("types : libellé avec la durée par défaut de l'édition ; choisir un type pré-remplit sa durée", () => {
     rendre();
     expect(within(types()).getAllByRole("button").map((b) => b.textContent)).toEqual([

@@ -70,7 +70,7 @@ describe("MatchStateControls — avantTerminer", () => {
   it("les autres actions ne consultent pas avantTerminer", async () => {
     const avant = vi.fn(() => "x");
     rendre(avant);
-    fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre" }));
     await waitFor(() => expect(api.demarrerMatch).toHaveBeenCalled());
     expect(avant).not.toHaveBeenCalled();
   });

@@ -74,7 +74,7 @@ export default function RouvrirDialog({ numMatch, token, onFerme, onRouvert }: P
             type="button"
             onClick={envoyer}
             disabled={!valide || rouvrir.isPending}
-            className="rounded-lg bg-amber-700 px-4 py-2 font-semibold text-white disabled:opacity-40"
+            className="tdm-bouton-neutre rounded-lg px-4 py-2 font-semibold disabled:opacity-40"
           >
             Rouvrir pour correction
           </button>

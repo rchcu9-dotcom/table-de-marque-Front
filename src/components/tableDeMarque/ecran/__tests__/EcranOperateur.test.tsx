@@ -10,6 +10,8 @@ vi.mock("../../../../api/tableDeMarque", () => ({
   demarrerMatch: vi.fn(),
   pauserMatch: vi.fn(),
   terminerMatch: vi.fn(),
+  supprimerBut: vi.fn(),
+  fetchReglesMatch: vi.fn(),
 }));
 vi.mock("../../../../api/tableDeMarquePreparation", () => ({
   fetchMatchPreparation: vi.fn(),
@@ -30,6 +32,8 @@ import type { AgendaGlaceItem } from "../../../../api/tableDeMarqueAgenda";
 import EcranOperateur from "../EcranOperateur";
 import { AGENDA_GLACE_QUERY_KEY } from "../../../../hooks/useAgendaGlace";
 import { matchLiveQueryKey } from "../../../../hooks/useMatchLive";
+import { statutChrono } from "../../../../utils/statutChrono";
+import { REGLES } from "../../../../utils/__tests__/saisie.fixture";
 import { agenda2027 } from "../../../../utils/__tests__/agenda-2027.fixture";
 
 const mocked = <T,>(fn: T) => fn as unknown as ReturnType<typeof vi.fn>;
@@ -93,6 +97,8 @@ describe("EcranOperateur", () => {
       equipe1: { equipeId: n * 10 + 1, nom: `E${n}A`, joueurs: [], coachs: [] },
       equipe2: { equipeId: n * 10 + 2, nom: `E${n}B`, joueurs: [], coachs: [] },
     }));
+    mocked(tdm.fetchReglesMatch).mockImplementation(async (n: number) => ({ ...REGLES, numMatch: n }));
+    mocked(tdm.supprimerBut).mockResolvedValue({});
     mocked(prepApi.fetchMatchPreparation).mockImplementation(async (n: number) => ({
       numMatch: n,
       equipe1: { connue: true, appeleeAt: null },
@@ -157,15 +163,62 @@ describe("EcranOperateur", () => {
     expect(screen.queryByTestId("mode-en-direct")).not.toBeInTheDocument();
   });
 
-  it("en direct : pavé 2×2 But A, But B, Pénalité A, Pénalité B, inactif chrono en marche", async () => {
+  it("en direct : pavé 2×2 But A, But B, Pénalité A, Pénalité B, actif chrono en marche", async () => {
     etats[29] = "EN_COURS";
     renderEcran(agenda2027({ 29: { etat: "EN_COURS" } }));
 
     await screen.findByTestId("saisie-but-1");
     for (const id of ["saisie-but-1", "saisie-but-2", "saisie-penalite-1", "saisie-penalite-2"]) {
-      expect(screen.getByTestId(id)).toBeDisabled();
+      await waitFor(() => expect(screen.getByTestId(id)).toBeEnabled());
     }
     expect(screen.getByTestId("saisie-but-1")).toHaveTextContent("But E29A");
+  });
+
+  // docs/specs/tdm-saisie-chrono-en-marche-et-couleurs-statut.md §2.3.
+  it.each([
+    ["ANNONCE", "arret", "Démarrer"],
+    ["EN_COURS", "marche", "Pause"],
+    ["EN_PAUSE", "arret", "Reprendre"],
+    ["TERMINE", "neutre", null],
+  ])("critère 8 : %s, même ton « %s » sur le bandeau, le bouton, les chiffres et la carte", async (etat, ton, libelle) => {
+    etats[29] = etat;
+    // Agenda en retard sur le live (SSE coupé) : la carte suit quand même le bandeau.
+    renderEcran(agenda2027({ 29: { etat: etat === "EN_PAUSE" ? "EN_COURS" : "EN_PAUSE" } }));
+    // Le texte de l'état, et non le ton : l'état provisoire de l'agenda peut avoir le même ton.
+    await waitFor(() => expect(screen.getByTestId("bandeau-en-direct")).toHaveTextContent(statutChrono(etat).texte));
+    expect(screen.getByTestId("bandeau-en-direct")).toHaveAttribute("data-ton", ton);
+    expect(screen.getByTestId("chrono")).toHaveAttribute("data-ton", ton);
+    expect(screen.getByTestId("fil-carte-29")).toHaveAttribute("data-ton", ton);
+    if (libelle) {
+      expect(screen.getByTestId("bouton-chrono")).toHaveAttribute("data-ton", ton);
+      expect(screen.getByTestId("bouton-chrono")).toHaveTextContent(libelle);
+    } else {
+      expect(screen.queryByTestId("bouton-chrono")).not.toBeInTheDocument();
+    }
+  });
+
+  it("changer de match : saisie refermée, suppression en attente envoyée au match quitté", async () => {
+    etats[29] = "EN_PAUSE";
+    etats[30] = "EN_COURS";
+    mocked(tdm.fetchMatchLive).mockImplementation(async (n: number) => ({
+      ...live(n, etats[n] ?? "PLANIFIE"),
+      buts:
+        n === 29
+          ? [{ id: 5, numMatch: 29, equipeId: 291, buteurId: 1, assist1Id: null, assist2Id: null, tempsJeuSecondes: 60, createdAt: "" }]
+          : [],
+    }));
+    renderEcran(agenda2027({ 29: { etat: "EN_PAUSE" }, 30: { etat: "EN_COURS" } }), 29);
+    fireEvent.click(within(await screen.findByTestId("journal-but-5")).getByRole("button", { name: "Supprimer" }));
+    fireEvent.click(screen.getByTestId("saisie-but-1"));
+    expect(await screen.findByTestId("panneau-but")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Changer de match" }), { target: { value: "30" } });
+
+    await waitFor(() => expect(tdm.supprimerBut).toHaveBeenCalledTimes(1));
+    expect(tdm.supprimerBut).toHaveBeenCalledWith(29, 5, "tok");
+    await waitFor(() => expect(screen.getByTestId("saisie-but-1")).toHaveTextContent("But E30A"));
+    expect(screen.queryByTestId("panneau-but")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("toast-but-5")).not.toBeInTheDocument();
   });
 
   it("en pause : le pavé est actif et ouvre le formulaire de l'équipe", async () => {

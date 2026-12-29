@@ -29,7 +29,7 @@ describe("fetchWithRetry", () => {
   });
 
   it.each([
-    [409, "Chrono en marche : arrête-le pour saisir un but ou une pénalité."],
+    [409, "Saisie impossible : le match est en état 'VALIDE'."],
     [422, "Le passeur ne peut pas être le buteur."],
     [400, "Match à élimination à égalité (2–2) : indique le vainqueur aux tirs au but."],
     [403, "Interdit"],

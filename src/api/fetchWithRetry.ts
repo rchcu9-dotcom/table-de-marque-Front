@@ -59,7 +59,7 @@ export async function fetchWithRetry(
       clearTimeout(timeoutId);
 
       if (error instanceof ServerError) {
-        // 4xx (refus métier : 409 « Chrono en marche », 422 contrôle de saisie…) : jamais
+        // 4xx (refus métier : 409 « Saisie impossible », 422 contrôle de saisie…) : jamais
         // rejoué, levé tout de suite pour afficher le message (spec tdm-saisie §2.2).
         if (!isRetryableStatus(error.status)) throw error;
         lastError = error;

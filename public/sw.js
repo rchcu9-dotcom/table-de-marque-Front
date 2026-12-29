@@ -40,7 +40,7 @@ self.addEventListener("fetch", (event) => {
 
 // --- Notifications (copié dans secours/sw-neutre.js) ---
 
-const TITRE_SECOURS = "Votre équipe est appelée";
+const TITRE_SECOURS = "Des nouvelles de votre équipe";
 
 function texteOu(valeur, defaut) {
   return typeof valeur === "string" && valeur.trim() !== "" ? valeur : defaut;

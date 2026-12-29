@@ -37,7 +37,7 @@ import * as classementApi from "../../../../api/classement";
 import * as tdmApi from "../../../../api/tableDeMarque";
 import type { EquipeEffectifs, MatchLiveDetail } from "../../../../api/tableDeMarque";
 import type { SaisieOuverte } from "../saisie/evenements";
-import { MESSAGE_CHRONO_EN_MARCHE } from "../../../../utils/saisie";
+import { MESSAGE_AVANT_DEMARRAGE } from "../../../../utils/saisie";
 import {
   but as unBut,
   ctx as unCtx,
@@ -57,6 +57,7 @@ import ClassementPouleCompact from "../ClassementPouleCompact";
 import PaveSaisie from "../PaveSaisie";
 import ModeEnDirect from "../ModeEnDirect";
 import ModeEntreDeux from "../ModeEntreDeux";
+import { reglesMatchQueryKey } from "../../../../hooks/useReglesMatch";
 import { agenda2027, iso, match } from "../../../../utils/__tests__/agenda-2027.fixture";
 
 const mocked = <T,>(fn: T) => fn as unknown as ReturnType<typeof vi.fn>;
@@ -110,36 +111,38 @@ beforeEach(() => {
 
 describe("BandeauMode", () => {
   it("en direct : « En direct · N° · groupe · équipes · état du chrono »", () => {
-    render(<BandeauMode mode="en-direct" match={rennesNantes} etat="EN_COURS" chronoEnCours />);
+    render(<BandeauMode mode="en-direct" match={rennesNantes} etat="EN_COURS" />);
     expect(screen.getByTestId("bandeau-en-direct")).toHaveTextContent(
       "En direct · N°29 · Poule A · Rennes – Nantes · chrono en marche",
     );
   });
 
   it.each([
-    ["EN_PAUSE", false, "chrono arrêté"],
-    ["ANNONCE", false, "chrono à 0"],
-    ["TERMINE", false, "match terminé · à valider"],
-    ["VALIDE", false, "résultat validé"],
-  ])("en direct, état %s : « %s »", (etat, enCours, texte) => {
-    render(<BandeauMode mode="en-direct" match={rennesNantes} etat={etat} chronoEnCours={enCours} />);
-    expect(screen.getByTestId("bandeau-en-direct")).toHaveTextContent(texte as string);
+    ["ANNONCE", "arret", "chrono à 0"],
+    ["EN_COURS", "marche", "chrono en marche"],
+    ["EN_PAUSE", "arret", "chrono arrêté"],
+    ["TERMINE", "neutre", "match terminé · à valider"],
+    ["VALIDE", "neutre", "résultat validé"],
+  ])("critère 8 : en direct, état %s : ton %s, « %s » jamais tronqué", (etat, ton, texte) => {
+    render(<BandeauMode mode="en-direct" match={rennesNantes} etat={etat} />);
+    expect(screen.getByTestId("bandeau-en-direct")).toHaveAttribute("data-ton", ton);
+    expect(screen.getByText(`· ${texte}`)).toHaveClass("shrink-0");
   });
 
   it("en direct sans poule (3v3) : pas de groupe affiché", () => {
     const m = match(120, "10:20", { pouleName: null, pouleCode: null, surface: "PG", competitionType: "3v3" });
-    render(<BandeauMode mode="en-direct" match={m} etat="EN_COURS" chronoEnCours={false} />);
+    render(<BandeauMode mode="en-direct" match={m} etat="EN_COURS" />);
     expect(screen.getByTestId("bandeau-en-direct")).toHaveTextContent("En direct · N°120 · Équipe 120A – Équipe 120B");
   });
 
   it("entre-deux : « Prochain sur la glace : N° à HH:MM »", () => {
-    render(<BandeauMode mode="entre-deux" match={match(31, "11:45")} etat="PLANIFIE" chronoEnCours={false} />);
+    render(<BandeauMode mode="entre-deux" match={match(31, "11:45")} etat="PLANIFIE" />);
     expect(screen.getByTestId("bandeau-entre-deux")).toHaveTextContent("Prochain sur la glace : N°31 à 11:45");
     expect(screen.queryByTestId("bandeau-en-direct")).not.toBeInTheDocument();
   });
 
   it("entre-deux sans prochain match : message de fin", () => {
-    render(<BandeauMode mode="entre-deux" match={null} etat="TERMINE" chronoEnCours={false} />);
+    render(<BandeauMode mode="entre-deux" match={null} etat="TERMINE" />);
     expect(screen.getByTestId("bandeau-entre-deux")).toHaveTextContent("Plus aucun match à venir sur cette glace");
   });
 });
@@ -163,7 +166,7 @@ describe("CarteFilMatch", () => {
   const acquis = match(28, "09:21", { etat: "TERMINE", resultatAcquis: true, score1: 3, score2: 1 });
 
   it("précédent acquis : libellé et score", () => {
-    rendre(<CarteFilMatch match={acquis} role="precedent" aVenir={false} ancreEnDirect token="t" />);
+    rendre(<CarteFilMatch match={acquis} role="precedent" aVenir={false} ancreEnDirect etatAncre="EN_COURS" token="t" />);
     const carte = screen.getByTestId("fil-carte-28");
     expect(carte).toHaveAttribute("data-role", "precedent");
     expect(carte).toHaveTextContent("Précédent");
@@ -174,34 +177,48 @@ describe("CarteFilMatch", () => {
 
   it("précédent non acquis : aucun score affiché", () => {
     const m = match(28, "09:21", { etat: "EN_COURS", resultatAcquis: false, score1: 3, score2: 1 });
-    rendre(<CarteFilMatch match={m} role="precedent" aVenir={false} ancreEnDirect token="t" />);
+    rendre(<CarteFilMatch match={m} role="precedent" aVenir={false} ancreEnDirect etatAncre="EN_COURS" token="t" />);
     expect(screen.getByTestId("fil-carte-28").textContent).not.toMatch(/\d\s*$/);
     expect(screen.getByTestId("fil-carte-28").querySelectorAll(".font-bold")).toHaveLength(0);
   });
 
   it("précédent acquis sans score connu : aucun score affiché", () => {
     const m = { ...acquis, score1: null, score2: null };
-    rendre(<CarteFilMatch match={m} role="precedent" aVenir={false} ancreEnDirect token="t" />);
+    rendre(<CarteFilMatch match={m} role="precedent" aVenir={false} ancreEnDirect etatAncre="EN_COURS" token="t" />);
     expect(screen.getByTestId("fil-carte-28").querySelectorAll(".font-bold")).toHaveLength(0);
   });
 
   it("ancre : « En cours » en direct, « Prochain » entre deux matchs", () => {
-    const { unmount } = rendre(<CarteFilMatch match={rennesNantes} role="ancre" aVenir={false} ancreEnDirect token="t" />);
+    const { unmount } = rendre(<CarteFilMatch match={rennesNantes} role="ancre" aVenir={false} ancreEnDirect etatAncre="EN_COURS" token="t" />);
     expect(screen.getByTestId("fil-carte-29")).toHaveTextContent("En cours");
     unmount();
-    rendre(<CarteFilMatch match={rennesNantes} role="ancre" aVenir={false} ancreEnDirect={false} token="t" />);
+    rendre(<CarteFilMatch match={rennesNantes} role="ancre" aVenir={false} ancreEnDirect={false} etatAncre="EN_COURS" token="t" />);
     expect(screen.getByTestId("fil-carte-29")).toHaveTextContent("Prochain");
   });
 
+  it("couleur : l'ancre en direct suit l'état affiché, pas celui (en retard) de l'agenda", () => {
+    rendre(<CarteFilMatch match={{ ...rennesNantes, etat: "EN_PAUSE" }} role="ancre" aVenir={false} ancreEnDirect etatAncre="EN_COURS" token="t" />);
+    expect(screen.getByTestId("fil-carte-29")).toHaveAttribute("data-ton", "marche");
+  });
+
+  it.each([
+    ["ancre", false],
+    ["precedent", true],
+    ["suivant", true],
+  ] as const)("couleur : aucune sur la carte %s (en direct : %s)", (role, enDirect) => {
+    rendre(<CarteFilMatch match={rennesNantes} role={role} aVenir={false} ancreEnDirect={enDirect} etatAncre="EN_COURS" token="t" />);
+    expect(screen.getByTestId("fil-carte-29")).not.toHaveAttribute("data-ton");
+  });
+
   it("suivant à venir : « À suivre » et deux boutons « Appeler »", async () => {
-    rendre(<CarteFilMatch match={rennesNantes} role="suivant" aVenir ancreEnDirect token="t" />);
+    rendre(<CarteFilMatch match={rennesNantes} role="suivant" aVenir ancreEnDirect etatAncre="EN_COURS" token="t" />);
     expect(screen.getByTestId("fil-carte-29")).toHaveTextContent("À suivre");
     expect(await screen.findByRole("button", { name: "Appeler l'équipe Rennes au vestiaire" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Appeler l'équipe Nantes au vestiaire" })).toBeInTheDocument();
   });
 
   it("pas à venir : aucun bouton « Appeler » et aucune requête de préparation", () => {
-    rendre(<CarteFilMatch match={rennesNantes} role="suivant" aVenir={false} ancreEnDirect token="t" />);
+    rendre(<CarteFilMatch match={rennesNantes} role="suivant" aVenir={false} ancreEnDirect etatAncre="EN_COURS" token="t" />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(prepApi.fetchMatchPreparation).not.toHaveBeenCalled();
   });
@@ -209,32 +226,32 @@ describe("CarteFilMatch", () => {
 
 describe("FilDeGlace", () => {
   it("match inconnu : rien n'est rendu", () => {
-    const { container } = rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={999} mode="en-direct" token="t" />);
+    const { container } = rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={999} mode="en-direct" etatAncre="EN_COURS" token="t" />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("défilement interne : liste overflow-x-auto en min-w-0, cartes shrink-0", () => {
-    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={29} mode="en-direct" token="t" />);
+    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={29} mode="en-direct" etatAncre="EN_COURS" token="t" />);
     const fil = screen.getByTestId("fil-de-glace");
     expect(fil).toHaveClass("overflow-x-auto", "min-w-0");
     for (const li of Array.from(fil.children)) expect(li).toHaveClass("shrink-0");
   });
 
   it("entre-deux : l'ancre non acquise porte les boutons « Appeler »", async () => {
-    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={29} mode="entre-deux" token="t" />);
+    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={29} mode="entre-deux" etatAncre="EN_COURS" token="t" />);
     const ancre = screen.getByTestId("fil-carte-29");
     expect(await within(ancre).findAllByRole("button", { name: /^Appeler/ })).toHaveLength(2);
   });
 
   it("en direct : l'ancre et le précédent n'ont aucun bouton « Appeler »", async () => {
-    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={29} mode="en-direct" token="t" />);
+    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={29} mode="en-direct" etatAncre="EN_COURS" token="t" />);
     await within(screen.getByTestId("fil-carte-30")).findAllByRole("button", { name: /^Appeler/ });
     expect(within(screen.getByTestId("fil-carte-29")).queryByRole("button")).not.toBeInTheDocument();
     expect(within(screen.getByTestId("fil-carte-28")).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("entre-deux sur un match acquis (ouvert volontairement) : pas de bouton « Appeler » sur l'ancre", () => {
-    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={28} mode="entre-deux" token="t" />);
+    rendre(<FilDeGlace agenda={agenda2027()} numMatchAncre={28} mode="entre-deux" etatAncre="EN_COURS" token="t" />);
     expect(within(screen.getByTestId("fil-carte-28")).queryByRole("button")).not.toBeInTheDocument();
   });
 });
@@ -401,11 +418,13 @@ describe("PaveSaisie", () => {
     motif = null,
     initiale = null,
     avecRegles = true,
+    enMarche = false,
   }: {
     actif?: boolean;
     motif?: string | null;
     initiale?: SaisieOuverte;
     avecRegles?: boolean;
+    enMarche?: boolean;
   }) {
     const [saisie, setSaisie] = useState<SaisieOuverte>(initiale);
     return (
@@ -420,7 +439,7 @@ describe("PaveSaisie", () => {
         onSaisie={setSaisie}
         ctx={avecRegles ? unCtx() : null}
         regles={avecRegles ? REGLES : undefined}
-        tempsDeJeu={60}
+        lireOuverture={() => ({ tempsSecondes: 60, chronoEnMarche: enMarche })}
       />
     );
   }
@@ -435,11 +454,27 @@ describe("PaveSaisie", () => {
     for (const b of boutons) expect(b).toHaveClass("min-w-0");
   });
 
-  it("chrono en marche : boutons désactivés, message « Chrono en marche… », aucun panneau", () => {
-    rendre(<Pave actif={false} motif={MESSAGE_CHRONO_EN_MARCHE} />);
+  it("couleur : « Pénalité » est neutre, l'orange est réservé au chrono", () => {
+    rendre(<Pave />);
+    expect(screen.getByTestId("saisie-penalite-1")).toHaveClass("tdm-bouton-neutre");
+    expect(screen.getByTestId("saisie-but-1")).not.toHaveClass("tdm-bouton-neutre");
+  });
+
+  it("ouvert chrono en marche : champ vide et temps figé, pour un but comme pour une pénalité", () => {
+    rendre(<Pave enMarche />);
+    fireEvent.click(screen.getByTestId("saisie-but-1"));
+    expect(screen.getByLabelText("Temps de jeu")).toHaveValue("");
+    expect(screen.getByTestId("reprendre-temps")).toHaveTextContent("Reprendre 01:00");
+    fireEvent.click(screen.getByTestId("saisie-penalite-1"));
+    expect(screen.getByLabelText("Début de la pénalité")).toHaveValue("");
+    expect(screen.getByTestId("reprendre-temps")).toHaveTextContent("Reprendre 01:00");
+  });
+
+  it("match pas démarré : boutons désactivés, message, aucun panneau", () => {
+    rendre(<Pave actif={false} motif={MESSAGE_AVANT_DEMARRAGE} />);
     for (const b of boutonsPave()) expect(b).toBeDisabled();
     expect(screen.getByTestId("motif-saisie-fermee")).toHaveTextContent(
-      "Chrono en marche : arrête-le pour saisir un but ou une pénalité.",
+      "Saisie possible dès le démarrage du match.",
     );
     expect(screen.queryByTestId("panneau-but")).not.toBeInTheDocument();
   });
@@ -545,11 +580,25 @@ describe("ModeEnDirect", () => {
     for (const b of within(journal).getAllByRole("button")) expect(b).toBeEnabled();
   });
 
-  it("chrono en marche : message, pavé et journal inactifs", () => {
+  it("chrono en marche : pavé et journal actifs, chrono non ajustable", () => {
     rendre(
       <ModeEnDirect match={rennesNantes} live={live("EN_COURS", { penalites: [penalite] })} effectifs={effectifs} etat="EN_COURS" token="t" />,
     );
-    expect(screen.getByTestId("motif-saisie-fermee")).toHaveTextContent(MESSAGE_CHRONO_EN_MARCHE);
+    expect(screen.queryByTestId("motif-saisie-fermee")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ajuster le chrono")).not.toBeInTheDocument();
+    for (const id of ["saisie-but-1", "saisie-but-2", "saisie-penalite-1", "saisie-penalite-2"]) {
+      expect(screen.getByTestId(id)).toBeEnabled();
+    }
+    const journal = screen.getByRole("region", { name: "Journal" });
+    expect(within(journal).getByRole("button", { name: "Supprimer" })).toBeEnabled();
+    expect(within(journal).getByRole("button", { name: "Corriger" })).toBeEnabled();
+  });
+
+  it("match annoncé : message, pavé et journal inactifs", () => {
+    rendre(
+      <ModeEnDirect match={rennesNantes} live={live("ANNONCE", { penalites: [penalite] })} effectifs={effectifs} etat="ANNONCE" token="t" />,
+    );
+    expect(screen.getByTestId("motif-saisie-fermee")).toHaveTextContent(MESSAGE_AVANT_DEMARRAGE);
     expect(screen.getByTestId("saisie-but-1")).toBeDisabled();
     const journal = screen.getByRole("region", { name: "Journal" });
     expect(within(journal).getByRole("button", { name: "Supprimer" })).toBeDisabled();
@@ -572,6 +621,85 @@ describe("ModeEnDirect", () => {
     const journal = screen.getByRole("region", { name: "Journal" });
     expect(within(journal).getByRole("button", { name: "Supprimer" })).toBeEnabled();
     expect(screen.getByTestId("saisie-but-1")).toBeEnabled();
+  });
+});
+
+// docs/specs/tdm-saisie-chrono-en-marche-et-couleurs-statut.md, critères 3 à 6.
+describe("ModeEnDirect — saisie pendant que le chrono tourne, s'arrête et repart", () => {
+  const T0 = new Date("2027-05-22T10:00:00.000Z");
+  const ui = (qc: QueryClient, d: MatchLiveDetail) => (
+    <QueryClientProvider client={qc}>
+      <ModeEnDirect match={rennesNantes} live={d} effectifs={EFFECTIFS} etat={d.matchLive.etat} token="t" />
+    </QueryClientProvider>
+  );
+  const etatLive = (etat: "EN_COURS" | "EN_PAUSE", temps: number, extra: Partial<MatchLiveDetail> = {}) =>
+    detail(etat, extra, { tempsEcouleSecondes: temps, chronoDerniereMajAt: new Date(Date.now()).toISOString() });
+  const avancer = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  function demarrer(d: () => MatchLiveDetail) {
+    vi.useFakeTimers({ now: T0 });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    qc.setQueryData(reglesMatchQueryKey(29), REGLES);
+    const { rerender } = render(ui(qc, d()));
+    return (suivant: MatchLiveDetail) => rerender(ui(qc, suivant));
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("critère 3 : temps figé à l'ouverture, pas à l'appui sur « Reprendre »", () => {
+    demarrer(() => etatLive("EN_COURS", 720));
+    avancer(5_000);
+    fireEvent.click(screen.getByTestId("saisie-but-1"));
+    fireEvent.click(screen.getByTestId("numero-9"));
+    expect(screen.getByLabelText("Temps de jeu")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+
+    avancer(10_100); // marge d'une image : l'affichage suit requestAnimationFrame
+    expect(screen.getByTestId("chrono")).toHaveTextContent("12:15");
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre 12:05" }));
+    expect(screen.getByLabelText("Temps de jeu")).toHaveValue("12:05");
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
+  });
+
+  it("critère 4 : chrono arrêté à 05:00, champ pré-rempli", () => {
+    demarrer(() => etatLive("EN_PAUSE", 300));
+    fireEvent.click(screen.getByTestId("saisie-but-1"));
+    expect(screen.getByLabelText("Temps de jeu")).toHaveValue("05:00");
+    expect(screen.queryByTestId("reprendre-temps")).not.toBeInTheDocument();
+  });
+
+  it("critère 5 : pause puis reprise, panneau ouvert et saisie conservée", () => {
+    const passer = demarrer(() => etatLive("EN_COURS", 725));
+    fireEvent.click(screen.getByTestId("saisie-but-1"));
+    fireEvent.click(screen.getByTestId("numero-9"));
+    fireEvent.change(screen.getByLabelText("Temps de jeu"), { target: { value: "11:58" } });
+
+    for (const etat of ["EN_PAUSE", "EN_COURS"] as const) {
+      passer(etatLive(etat, 740));
+      expect(screen.getByRole("button", { name: /n°9 \(changer\)/ })).toBeInTheDocument();
+      expect(screen.getByLabelText("Temps de jeu")).toHaveValue("11:58");
+      expect(screen.getByTestId("reprendre-temps")).toHaveTextContent("Reprendre 12:05");
+    }
+  });
+
+  it("correction chrono en marche : temps de l'événement, sans reprise", () => {
+    demarrer(() => etatLive("EN_COURS", 725, { buts: [unBut(1)] }));
+    fireEvent.click(within(screen.getByTestId("journal-but-1")).getByRole("button", { name: "Corriger" }));
+    expect(screen.getByLabelText("Temps de jeu")).toHaveValue("05:00");
+    expect(screen.queryByTestId("reprendre-temps")).not.toBeInTheDocument();
+  });
+
+  it("critère 6 : suppression demandée en pause, chrono relancé avant 8 s : le DELETE part", async () => {
+    mocked(tdmApi.supprimerBut).mockResolvedValue({});
+    const passer = demarrer(() => etatLive("EN_PAUSE", 600, { buts: [unBut(1)] }));
+    fireEvent.click(within(screen.getByTestId("journal-but-1")).getByRole("button", { name: "Supprimer" }));
+    avancer(3_000);
+    passer(etatLive("EN_COURS", 600, { buts: [unBut(1)] }));
+    expect(screen.getByTestId("toast-but-1")).toBeInTheDocument();
+    await act(async () => void vi.advanceTimersByTime(5_100));
+    expect(tdmApi.supprimerBut).toHaveBeenCalledWith(29, 1, "t");
   });
 });
 

@@ -1,5 +1,5 @@
 import type { EquipeEffectifs, ReglesMatch } from "../../../api/tableDeMarque";
-import { idCorrige, type SaisieOuverte } from "./saisie/evenements";
+import { idCorrige, tempsDepart, type OuvertureSaisie, type SaisieOuverte } from "./saisie/evenements";
 import type { ContexteControle } from "../../../utils/controlesSaisie";
 import SaisieButPanel from "./saisie/SaisieButPanel";
 import SaisiePenalitePanel from "./saisie/SaisiePenalitePanel";
@@ -9,23 +9,23 @@ type Props = {
   equipe1: EquipeEffectifs;
   equipe2: EquipeEffectifs;
   token: string;
-  /** Saisie possible (chrono arrêté, spec §2.1). */
+  /** Saisie possible : match démarré, résultat non validé (chrono en marche ou arrêté). */
   actif: boolean;
-  /** Motif affiché quand la saisie est fermée (ex. « Chrono en marche : … »). */
+  /** Motif affiché quand la saisie est fermée (ex. match pas encore démarré). */
   motif: string | null;
   saisie: SaisieOuverte;
   onSaisie: (s: SaisieOuverte) => void;
   /** Contexte des contrôles (null tant que règles et effectifs ne sont pas chargés). */
   ctx: ContexteControle | null;
   regles: ReglesMatch | undefined;
-  /** Temps de jeu courant (s), pour pré-remplir le temps. */
-  tempsDeJeu: number;
+  /** Chrono à l'instant de l'appel : lu au clic, puis figé dans la saisie ouverte. */
+  lireOuverture: () => OuvertureSaisie;
 };
 
 /**
  * Grille 2×2 : But A, But B, Pénalité A, Pénalité B. Un bouton ouvre le panneau de saisie
  * de l'équipe sous la grille ; une correction depuis le journal ouvre le même panneau,
- * pré-rempli. Inactif chrono en marche.
+ * pré-rempli. Pause et reprise du chrono ne ferment pas le panneau.
  */
 export default function PaveSaisie({
   numMatch,
@@ -38,7 +38,7 @@ export default function PaveSaisie({
   onSaisie,
   ctx,
   regles,
-  tempsDeJeu,
+  lireOuverture,
 }: Props) {
   const equipes: [EquipeEffectifs, EquipeEffectifs] = [equipe1, equipe2];
   const saisieActive = actif ? saisie : null;
@@ -53,9 +53,9 @@ export default function PaveSaisie({
         data-testid={`saisie-${type}-${cote}`}
         aria-pressed={ouvert}
         disabled={!actif}
-        onClick={() => onSaisie(ouvert ? null : { type, equipeId: equipe.equipeId })}
-        className={`min-w-0 truncate rounded-lg px-3 py-[clamp(0.5rem,3cqi,1.25rem)] font-semibold text-[clamp(0.875rem,3.5cqi,1.5rem)] text-white disabled:opacity-40 ${
-          type === "but" ? "bg-emerald-700 hover:bg-emerald-600" : "bg-amber-700 hover:bg-amber-600"
+        onClick={() => onSaisie(ouvert ? null : { type, equipeId: equipe.equipeId, ouverture: lireOuverture() })}
+        className={`min-w-0 truncate rounded-lg px-3 py-[clamp(0.5rem,3cqi,1.25rem)] font-semibold text-[clamp(0.875rem,3.5cqi,1.5rem)] disabled:opacity-40 ${
+          type === "but" ? "bg-emerald-700 text-white hover:bg-emerald-600" : "tdm-bouton-neutre"
         } ${ouvert ? "ring-4 ring-[var(--tdm-accent)]" : ""}`}
       >
         {`${type === "but" ? "But" : "Pénalité"} ${equipe.nom}`}
@@ -63,7 +63,10 @@ export default function PaveSaisie({
     );
   };
 
-  // Clé : un nouveau panneau (état remis à zéro) à chaque saisie différente.
+  const depart = saisieActive ? tempsDepart(saisieActive) : null;
+
+  // Clé : un nouveau panneau (état remis à zéro) à chaque saisie différente. Elle ne dépend
+  // pas du chrono : une pause ou une reprise ne perd rien.
   const cle = saisieActive
     ? `${saisieActive.type}-${saisieActive.equipeId}-${idCorrige(saisieActive) ?? "n"}`
     : "aucune";
@@ -93,7 +96,8 @@ export default function PaveSaisie({
           equipeIdInitiale={saisieActive.equipeId}
           but={saisieActive.but}
           ctx={ctx}
-          tempsInitial={tempsDeJeu}
+          tempsInitial={depart?.initial ?? null}
+          tempsFige={depart?.fige}
           onTermine={() => onSaisie(null)}
         />
       )}
@@ -107,7 +111,8 @@ export default function PaveSaisie({
           penalite={saisieActive.penalite}
           regles={regles}
           ctx={ctx}
-          tempsInitial={tempsDeJeu}
+          tempsInitial={depart?.initial ?? null}
+          tempsFige={depart?.fige}
           onTermine={() => onSaisie(null)}
         />
       )}

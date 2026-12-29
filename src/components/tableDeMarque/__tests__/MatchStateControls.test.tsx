@@ -67,9 +67,10 @@ describe("MatchStateControls", () => {
   });
 
   describe("état EN_PAUSE", () => {
-    it("affiche les boutons \"Démarrer\" (reprise) et \"Terminer le match\"", () => {
+    it("critère 9 : affiche \"Reprendre\" (jamais \"Démarrer\") et \"Terminer le match\"", () => {
       renderControls("EN_PAUSE");
-      expect(screen.getByRole("button", { name: "Démarrer" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Reprendre" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Démarrer" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Terminer le match" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Lancer l'annonce" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
@@ -92,6 +93,14 @@ describe("MatchStateControls", () => {
     });
   });
 
+  it("couleur : seul le bouton du chrono porte le ton, « Terminer le match » est neutre", () => {
+    renderControls("EN_PAUSE");
+    expect(screen.getByTestId("bouton-chrono")).toHaveAttribute("data-ton", "arret");
+    const terminer = screen.getByRole("button", { name: "Terminer le match" });
+    expect(terminer).not.toHaveAttribute("data-ton");
+    expect(terminer).toHaveClass("tdm-bouton-neutre");
+  });
+
   describe("dispatch de l'action au clic", () => {
     it("\"Lancer l'annonce\" appelle annoncerMatch avec le token depuis PLANIFIE", async () => {
       renderControls("PLANIFIE");
@@ -105,9 +114,9 @@ describe("MatchStateControls", () => {
       await waitFor(() => expect(api.demarrerMatch).toHaveBeenCalledWith(1, "test-token"));
     });
 
-    it("\"Démarrer\" (reprise) appelle demarrerMatch depuis EN_PAUSE", async () => {
+    it("\"Reprendre\" appelle demarrerMatch depuis EN_PAUSE", async () => {
       renderControls("EN_PAUSE");
-      fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+      fireEvent.click(screen.getByRole("button", { name: "Reprendre" }));
       await waitFor(() => expect(api.demarrerMatch).toHaveBeenCalledWith(1, "test-token"));
     });
 

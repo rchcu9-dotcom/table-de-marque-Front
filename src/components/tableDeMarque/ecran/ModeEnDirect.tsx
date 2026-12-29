@@ -14,6 +14,8 @@ import {
 } from "../../../utils/controlesSaisie";
 import { penalitesEnCours, superiorite } from "../../../utils/penalitesEnCours";
 import { formatMmSs, motifSaisieFermee, saisieAutorisee } from "../../../utils/saisie";
+import { tempsDeJeuCourant } from "../../../utils/chrono";
+import { statutChrono } from "../../../utils/statutChrono";
 import ChronoDisplay from "../ChronoDisplay";
 import ChronoEditForm from "../ChronoEditForm";
 import MatchStateControls from "../MatchStateControls";
@@ -30,6 +32,7 @@ import {
   idCorrige,
   idLigneEvenement,
   type EvenementJournal,
+  type OuvertureSaisie,
   type SaisieOuverte,
 } from "./saisie/evenements";
 import PenalitesEnCours from "./saisie/PenalitesEnCours";
@@ -89,6 +92,11 @@ export default function ModeEnDirect({
 
   const { data: regles } = useReglesMatch(numMatch, token);
   const tempsDeJeu = useTempsDeJeu(ml);
+  // Calculé au clic : `tempsDeJeu`, rafraîchi chaque seconde, peut être en retard sur l'affichage.
+  const lireOuverture = (): OuvertureSaisie => ({
+    tempsSecondes: tempsDeJeuCourant(ml),
+    chronoEnMarche: etat === "EN_COURS",
+  });
   const [onglet, setOnglet] = useState<OngletDirect>("saisie");
   const [rouvrirOuvert, setRouvrirOuvert] = useState(false);
   // Un nouvel impact (validation sur ce poste) sélectionne d'office l'onglet « Impact ».
@@ -177,12 +185,13 @@ export default function ModeEnDirect({
           </div>
           {equipe1 && <PenalitesEnCours equipe={equipe1} enCours={enCours} />}
         </div>
-        <div className="tdm-chrono" data-testid="chrono">
+        <div data-testid="chrono" data-ton={statutChrono(etat).ton}>
           <ChronoDisplay
             tempsEcouleSecondes={ml?.tempsEcouleSecondes ?? 0}
             chronoEnCours={ml?.chronoEnCours ?? false}
             chronoDerniereMajAt={ml?.chronoDerniereMajAt ?? null}
             tailleClassName="text-[clamp(1.25rem,7cqi,3.5rem)]"
+            couleurClassName="text-[var(--tdm-ton-trait)]"
           />
         </div>
         <div className="min-w-0 text-center space-y-1">
@@ -250,7 +259,7 @@ export default function ModeEnDirect({
               onSaisie={setSaisie}
               ctx={ctx}
               regles={regles}
-              tempsDeJeu={tempsDeJeu}
+              lireOuverture={lireOuverture}
             />
           )}
           {effectifs && (

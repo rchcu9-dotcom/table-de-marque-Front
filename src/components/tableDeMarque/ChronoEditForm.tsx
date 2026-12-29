@@ -47,7 +47,7 @@ export default function ChronoEditForm({ numMatch, tempsActuel, token }: Props) 
       <button
         type="submit"
         disabled={isPending}
-        className="px-3 py-1 rounded bg-amber-700 hover:bg-amber-600 text-white text-xs font-medium disabled:opacity-50"
+        className="tdm-bouton-neutre px-3 py-1 rounded text-xs font-medium disabled:opacity-50"
       >
         Appliquer
       </button>

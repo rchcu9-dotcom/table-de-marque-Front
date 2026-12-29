@@ -196,7 +196,7 @@ export async function startMockTdm(
     etape?: string;
     /** Feuilles de match avec numéros (feature 3) ; défaut : feuilles vides. */
     feuilles?: boolean;
-    /** Temps écoulé (s) par match (défaut 0). */
+    /** Temps écoulé (s) par match (défaut 0). Match EN_COURS : le chrono tourne à partir de là. */
     chrono?: Record<number, number>;
     /** Journal initial (feature 3). */
     buts?: Omit<MockBut, "createdAt">[];
@@ -226,7 +226,33 @@ export async function startMockTdm(
   const clients = new Set<http.ServerResponse>();
   const appels: MockTdm["appels"] = [];
   const trouver = (n: number) => matchs.find((x) => x.numMatch === n);
-  const chrono = (n: number) => options.chrono?.[n] ?? 0;
+  /** Même modèle que le back : temps au dernier geste, et heure de ce geste si le chrono tourne. */
+  const chronos = new Map<number, { ecoule: number; depuis: number | null }>();
+  const chronoDe = (n: number) => {
+    let c = chronos.get(n);
+    if (!c) {
+      c = { ecoule: options.chrono?.[n] ?? 0, depuis: trouver(n)?.etat === "EN_COURS" ? Date.now() : null };
+      chronos.set(n, c);
+    }
+    return c;
+  };
+  /** À appeler à chaque changement d'état : démarre le chrono, ou l'arrête en cumulant le temps. */
+  const majChrono = (n: number, etat: string) => {
+    const c = chronoDe(n);
+    if (etat === "EN_COURS") c.depuis ??= Date.now();
+    else if (c.depuis !== null) {
+      c.ecoule += Math.floor((Date.now() - c.depuis) / 1000);
+      c.depuis = null;
+    }
+  };
+  const champsChrono = (n: number) => {
+    const { ecoule, depuis } = chronoDe(n);
+    return {
+      tempsEcouleSecondes: ecoule,
+      chronoEnCours: depuis !== null,
+      chronoDerniereMajAt: depuis !== null ? new Date(depuis).toISOString() : null,
+    };
+  };
   const creeLe = "2027-05-22T08:00:00.000Z";
   const buts: MockBut[] = (options.buts ?? []).map((b) => ({ ...b, createdAt: creeLe }));
   const penalites: MockPenalite[] = (options.penalites ?? []).map((p) => ({ ...p, createdAt: creeLe }));
@@ -271,9 +297,7 @@ export async function startMockTdm(
       matchLive: {
         numMatch: n,
         etat: mm.etat,
-        tempsEcouleSecondes: chrono(n),
-        chronoEnCours: false,
-        chronoDerniereMajAt: null,
+        ...champsChrono(n),
         score1Cache: mm.score1 ?? 0,
         score2Cache: mm.score2 ?? 0,
         createdAt: "2027-05-22T08:00:00.000Z",
@@ -282,11 +306,12 @@ export async function startMockTdm(
       buts: buts.filter((b) => b.numMatch === n),
       penalites: penalites
         .filter((p) => p.numMatch === n)
-        .map((p) => ({ ...p, active: chrono(n) - p.tempsJeuDebut < p.dureeSecondes })),
+        .map((p) => ({ ...p, active: chronoDe(n).ecoule - p.tempsJeuDebut < p.dureeSecondes })),
     };
   };
   const emettreMatchLive: MockTdm["emettreMatchLive"] = (n, etat, score1, score2) => {
     const mm = trouver(n)!;
+    majChrono(n, etat);
     mm.etat = etat;
     mm.resultatAcquis = ACQUIS.has(etat);
     if (score1 !== undefined) mm.score1 = score1;
@@ -295,9 +320,7 @@ export async function startMockTdm(
       type: "match-live",
       numMatch: n,
       etat,
-      tempsEcouleSecondes: chrono(n),
-      chronoEnCours: false,
-      chronoDerniereMajAt: null,
+      ...champsChrono(n),
       score1: mm.score1 ?? 0,
       score2: mm.score2 ?? 0,
       timestamp: Date.now(),
@@ -429,6 +452,18 @@ export async function startMockTdm(
         diffuser({ type: "match-preparation", ...p, timestamp: Date.now() });
         return repondre(200, p);
       }
+    }
+
+    // Chrono : mêmes transitions que MatchLiveEtatService.
+    const geste = /^\/table-de-marque\/matches\/(\d+)\/(demarrer|pauser)$/.exec(url.pathname);
+    const mGeste = geste && trouver(Number(geste[1]));
+    if (geste && mGeste && req.method === "POST") {
+      if (!authentifie()) return repondre(401, { message: "Token manquant" });
+      appels.push({ methode: "POST", url: url.pathname, corps: undefined, authorization: req.headers.authorization });
+      const [depuis, vers] = geste[2] === "demarrer" ? [["ANNONCE", "EN_PAUSE"], "EN_COURS"] : [["EN_COURS"], "EN_PAUSE"];
+      if (!depuis.includes(mGeste.etat)) return repondre(400, { message: "Transition impossible" });
+      emettreMatchLive(mGeste.numMatch, vers as string);
+      return repondre(201, liveDe(mGeste.numMatch).matchLive);
     }
 
     // Feature 4 : terminer, état de validation, valider, rouvrir (mêmes règles que le back).
@@ -563,9 +598,9 @@ export async function startMockTdm(
         refusProchaineEcriture = null;
         return repondre(status, refus);
       }
-      // Même règle que assertSaisieAutorisee : 409 chrono en marche.
-      if (!["EN_PAUSE", "TERMINE"].includes(mEvt.etat)) {
-        return repondre(409, { message: "Chrono en marche : arrête-le pour saisir un but ou une pénalité." });
+      // Même règle que assertSaisieAutorisee : match démarré, résultat non validé.
+      if (!["EN_COURS", "EN_PAUSE", "TERMINE"].includes(mEvt.etat)) {
+        return repondre(409, { message: `Saisie impossible : le match est en état '${mEvt.etat}'.` });
       }
       const liste = (genre === "buts" ? buts : penalites) as Array<{ id: number; numMatch: number }>;
       const index = id === null ? -1 : liste.findIndex((x) => x.id === id && x.numMatch === n);

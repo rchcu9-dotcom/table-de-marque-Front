@@ -133,7 +133,7 @@ describe.each([NORMAL, SECOURS])("%s", (fichier) => {
       ["champs du mauvais type", { json: () => ({ titre: 3, texte: {}, tag: "" }) }],
     ])("%s : message de secours, toujours visible", async (_cas, data) => {
       const [titre, options] = await recevoir(data);
-      expect(titre).toBe("Votre équipe est appelée");
+      expect(titre).toBe("Des nouvelles de votre équipe");
       expect(options).toEqual({ body: "", icon: "/icones/icone-192.png", data: { url: `${ORIGINE}/` } });
     });
   });

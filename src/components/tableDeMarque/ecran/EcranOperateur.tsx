@@ -160,11 +160,12 @@ export default function EcranOperateur({ token, matchInitial = null }: Props) {
           mode={mode}
           match={mode === "en-direct" ? ouvert : prochain}
           etat={etat}
-          chronoEnCours={live?.matchLive?.chronoEnCours ?? false}
         />
-        <FilDeGlace agenda={agenda} numMatchAncre={ouvert.numMatch} mode={mode} token={token} />
+        <FilDeGlace agenda={agenda} numMatchAncre={ouvert.numMatch} mode={mode} etatAncre={etat} token={token} />
         {mode === "en-direct" ? (
           <ModeEnDirect
+            // Un autre match repart de zéro : saisie fermée, suppressions en attente envoyées au bon match.
+            key={ouvert.numMatch}
             match={ouvert}
             live={live}
             effectifs={effectifs}

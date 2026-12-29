@@ -41,7 +41,7 @@ it("iPhone non installé : trois étapes, version minimale, équipe à rechoisir
 
 it("PROPOSE : « Me prévenir » active", () => {
   rendre({ etat: "PROPOSE" });
-  expect(screen.getByText("Recevez une notification quand l'équipe est appelée au vestiaire ou au challenge.")).toBeInTheDocument();
+  expect(screen.getByText("Recevez une notification quand l'équipe est appelée, 15 minutes avant son repas et à chaque but de ses matchs.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Me prévenir" }));
   expect(activer).toHaveBeenCalledTimes(1);
 });

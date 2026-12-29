@@ -57,6 +57,17 @@ describe("SaisieButPanel — ajout", () => {
     expect(enregistrer()).toBeDisabled();
   });
 
+  it("critère 3 : ouvert chrono en marche, envoi impossible sans temps, puis au temps figé", async () => {
+    rendre({ tempsInitial: null, tempsFige: 725 });
+    fireEvent.click(screen.getByTestId("numero-9"));
+    expect(screen.getByLabelText("Temps de jeu")).toHaveValue("");
+    expect(enregistrer()).toBeDisabled();
+    fireEvent.click(screen.getByTestId("reprendre-temps"));
+    fireEvent.click(enregistrer());
+    await waitFor(() => expect(api.ajouterBut).toHaveBeenCalled());
+    expect(mocked(api.ajouterBut).mock.calls[0][1]).toMatchObject({ buteurId: 109, tempsJeuSecondes: 725 });
+  });
+
   it("2 taps : buteur puis « Enregistrer », sans passeur", async () => {
     const { onTermine } = rendre();
     fireEvent.click(screen.getByTestId("numero-9"));

@@ -8,6 +8,8 @@ type Props = {
   agenda: AgendaGlaceItem[];
   numMatchAncre: number;
   mode: ModeOperateur;
+  /** État affiché du match ouvert : l'agenda peut être en retard sur le live. */
+  etatAncre: string;
   token: string;
 };
 
@@ -16,7 +18,7 @@ type Props = {
  * surfaçages intercalés. Défile horizontalement À L'INTÉRIEUR de l'écran
  * (min-w-0 + overflow-x-auto) sans jamais élargir la page.
  */
-export default function FilDeGlace({ agenda, numMatchAncre, mode, token }: Props) {
+export default function FilDeGlace({ agenda, numMatchAncre, mode, etatAncre, token }: Props) {
   const fil = construireFilDeGlace(agenda, numMatchAncre);
   if (fil.length === 0) return null;
 
@@ -35,6 +37,7 @@ export default function FilDeGlace({ agenda, numMatchAncre, mode, token }: Props
               match={carte.match}
               role={carte.role}
               ancreEnDirect={mode === "en-direct"}
+              etatAncre={etatAncre}
               aVenir={
                 !carte.match.resultatAcquis &&
                 (carte.role === "suivant" || (carte.role === "ancre" && mode === "entre-deux"))

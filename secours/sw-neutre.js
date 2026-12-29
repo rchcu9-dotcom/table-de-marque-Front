@@ -20,7 +20,7 @@ self.addEventListener("activate", (event) => {
 
 // --- Notifications (copié de public/sw.js) ---
 
-const TITRE_SECOURS = "Votre équipe est appelée";
+const TITRE_SECOURS = "Des nouvelles de votre équipe";
 
 function texteOu(valeur, defaut) {
   return typeof valeur === "string" && valeur.trim() !== "" ? valeur : defaut;

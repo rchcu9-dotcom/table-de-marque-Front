@@ -15,13 +15,16 @@ type Props = {
   /** Correction : but existant (pré-remplit le panneau, l'id est conservé). */
   but?: MatchBut;
   ctx: ContexteControle;
-  tempsInitial: number;
+  /** Temps pré-rempli (s) ; null : à saisir (chrono en marche à l'ouverture). */
+  tempsInitial: number | null;
+  /** Temps du chrono figé à l'ouverture, proposé en un appui. */
+  tempsFige?: number | null;
   onTermine: () => void;
 };
 
 /**
  * Saisie d'un but (spec §2.2) : buteur (1 tap), puis 0 à 2 passeurs dans l'ordre, puis
- * « Enregistrer ». Temps pré-rempli avec le chrono. Bloquants : envoi impossible ;
+ * « Enregistrer ». Temps obligatoire, voir ChampTempsJeu. Bloquants : envoi impossible ;
  * alertes : affichées, envoi possible.
  */
 export default function SaisieButPanel({
@@ -32,6 +35,7 @@ export default function SaisieButPanel({
   but,
   ctx,
   tempsInitial,
+  tempsFige = null,
   onTermine,
 }: Props) {
   const [equipeId, setEquipeId] = useState(but?.equipeId ?? equipeIdInitiale);
@@ -119,7 +123,12 @@ export default function SaisieButPanel({
         </>
       )}
 
-      <ChampTempsJeu initial={temps ?? tempsInitial} max={ctx.regles.tempsReglementaireSecondes} onChange={setTemps} />
+      <ChampTempsJeu
+        initial={temps}
+        fige={tempsFige}
+        max={ctx.regles.tempsReglementaireSecondes}
+        onChange={setTemps}
+      />
       <MessagesControles controles={controles} />
       {mutation.isError && (
         <p role="alert" className="text-sm text-red-500">
